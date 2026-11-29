@@ -1,0 +1,4 @@
+winpack.exe
+dist/
+*.log
+coverage.out
