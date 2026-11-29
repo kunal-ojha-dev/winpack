@@ -179,11 +179,11 @@ func LookPath(name string) (string, error)
 - Consumes: nothing.
 - Produces: `func main()` in `cmd/winpack`, entry point `go run ./cmd/winpack`.
 
-- [ ] **Step 1: Move the prototype** to `cmd/winpack/main.go` unchanged except `%v/n` → `%v\n`.
-- [ ] **Step 2: Verify** `go build ./...` succeeds and `go run ./cmd/winpack` prints the detected managers.
-- [ ] **Step 3: Run `go mod tidy`** and confirm no `// indirect` markers remain on direct dependencies.
-- [ ] **Step 4: Add `.gitignore`** with `winpack.exe`, `dist/`, `*.log`, `coverage.out`.
-- [ ] **Step 5: Commit** `chore: move entry point to cmd/winpack and tidy modules`.
+- [x] **Step 1: Move the prototype** to `cmd/winpack/main.go` unchanged except `%v/n` → `%v\n`.
+- [x] **Step 2: Verify** `go build ./...` succeeds and `go run ./cmd/winpack` prints the detected managers.
+- [x] **Step 3: Run `go mod tidy`** and confirm no `// indirect` markers remain on direct dependencies.
+- [x] **Step 4: Add `.gitignore`** with `winpack.exe`, `dist/`, `*.log`, `coverage.out`.
+- [x] **Step 5: Commit** `chore: move entry point to cmd/winpack and tidy modules`.
 
 ### Task 2: Domain types and manager contract
 
@@ -199,7 +199,7 @@ func LookPath(name string) (string, error)
   - `type Manager interface` and `type BulkUpgrader interface` exactly as in Design.
   - `var ErrNotSupported error`, `var ErrNeedsElevation error`.
 
-- [ ] **Step 1: Write failing test** `internal/pkgmgr/package_test.go`:
+- [x] **Step 1: Write failing test** `internal/pkgmgr/package_test.go`:
 
 ```go
 func TestPackageKeyIsStableAndScoped(t *testing.T) {
@@ -221,10 +221,10 @@ func TestSentinelsMatchThemselves(t *testing.T) {
 }
 ```
 
-- [ ] **Step 2: Run** `go test ./internal/pkgmgr -run TestPackageKeyIsStableAndScoped -v` → FAIL (undefined).
-- [ ] **Step 3: Implement** the types, `Key`, and sentinel errors with doc comments.
-- [ ] **Step 4: Run** `go test ./internal/pkgmgr -v` → PASS.
-- [ ] **Step 5: Commit** `feat(pkgmgr): define Package, Manager, and sentinel errors`.
+- [x] **Step 2: Run** `go test ./internal/pkgmgr -run TestPackageKeyIsStableAndScoped -v` → FAIL (undefined).
+- [x] **Step 3: Implement** the types, `Key`, and sentinel errors with doc comments.
+- [x] **Step 4: Run** `go test ./internal/pkgmgr -v` → PASS.
+- [x] **Step 5: Commit** `feat(pkgmgr): define Package, Manager, and sentinel errors`.
 
 ### Task 3: Registry and detection
 
@@ -238,7 +238,7 @@ func TestSentinelsMatchThemselves(t *testing.T) {
   - `func Available(ctx context.Context) ([]Manager, []error)` — detected managers and non-fatal probe errors.
   - `type Detected struct { Manager Manager; Info Info }`.
 
-- [ ] **Step 1: Write failing test** using a fake manager with a scripted `Detect`:
+- [x] **Step 1: Write failing test** using a fake manager with a scripted `Detect`:
 
 ```go
 func TestAvailableSkipsUndetectedAndKeepsGoing(t *testing.T) {
@@ -264,10 +264,10 @@ func TestAvailableWithNoManagersReturnsEmptyNotError(t *testing.T) {
 }
 ```
 
-- [ ] **Step 2: Run** the tests → FAIL.
-- [ ] **Step 3: Implement** `availableFrom` (unexported, testable), `Available` (calls `All`), and `ErrNotFound` in `runner`.
-- [ ] **Step 4: Run** `go test ./...` → PASS. This pins Review Focus #1 at the data layer.
-- [ ] **Step 5: Commit** `feat(pkgmgr): add registry and tolerant manager detection`.
+- [x] **Step 2: Run** the tests → FAIL.
+- [x] **Step 3: Implement** `availableFrom` (unexported, testable), `Available` (calls `All`), and `ErrNotFound` in `runner`.
+- [x] **Step 4: Run** `go test ./...` → PASS. This pins Review Focus #1 at the data layer.
+- [x] **Step 5: Commit** `feat(pkgmgr): add registry and tolerant manager detection`.
 
 ### Task 4: Lint and CI gates
 
@@ -278,10 +278,10 @@ func TestAvailableWithNoManagersReturnsEmptyNotError(t *testing.T) {
 - Consumes: nothing.
 - Produces: the commands every later task runs.
 
-- [ ] **Step 1: Add `.golangci.yml`** enabling `govet`, `errcheck`, `staticcheck`, `revive`, `gofmt`, `goimports`, `misspell`, with `errcheck` excluding `fmt.Fprint*`.
-- [ ] **Step 2: Add CI** running on `windows-latest`: `gofmt -l .`, `go vet ./...`, `golangci-lint run`, `go test -race ./...`.
-- [ ] **Step 3: Verify locally** `golangci-lint run` reports zero issues; fix any it finds.
-- [ ] **Step 4: Commit** `chore: add lint config and Windows CI`.
+- [x] **Step 1: Add `.golangci.yml`** enabling `govet`, `errcheck`, `staticcheck`, `revive`, `gofmt`, `goimports`, `misspell`, with `errcheck` excluding `fmt.Fprint*`.
+- [x] **Step 2: Add CI** running on `windows-latest`: `gofmt -l .`, `go vet ./...`, `golangci-lint run`, `go test -race ./...`.
+- [x] **Step 3: Verify locally** `golangci-lint run` reports zero issues; fix any it finds.
+- [x] **Step 4: Commit** `chore: add lint config and Windows CI`.
 
 ---
 
