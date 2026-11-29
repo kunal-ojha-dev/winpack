@@ -1,3 +1,4 @@
+// Package main is the winpack entry point.
 package main
 
 import (
