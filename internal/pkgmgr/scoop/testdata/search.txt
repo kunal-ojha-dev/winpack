@@ -1,0 +1,7 @@
+Results from local buckets...
+
+[32;1mName            [0m[32;1m Version[0m[32;1m Source[0m[32;1m Binaries[0m
+[32;1m----            [0m [32;1m-------[0m [32;1m------[0m [32;1m--------[0m
+7zip             26.06   main   
+7zip19.00-helper 19.00   main   
+

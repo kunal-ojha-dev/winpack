@@ -1,0 +1,10 @@
+WARN  Scoop bucket(s) out of date. Run 'scoop update' to get the latest changes.
+
+
+Name Installed Version Latest Version Missing Dependencies Info
+---- ----------------- -------------- -------------------- ----
+7zip 24.08             24.09                               
+vlc  3.0.20            3.0.21                              Held package
+git  2.47.0                                                Install failed
+
+
