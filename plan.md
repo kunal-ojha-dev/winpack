@@ -475,7 +475,7 @@ func TestRunCancelStopsProcess(t *testing.T) {
   - `func (o Op) Command() string` for display only.
   - Each manager exposes `func (m manager) ArgsFor(kind OpKind, pkg Package) ([]string, bool)` where the bool is `needsAdmin`.
 
-- [ ] **Step 1: Write failing tests** pinning Review Focus #5 and the non-interactive flags:
+- [x] **Step 1: Write failing tests** pinning Review Focus #5 and the non-interactive flags:
 
 ```go
 func TestWingetArgsKeepPackageNameAsOneElement(t *testing.T) {
@@ -501,10 +501,10 @@ func TestAllWriteArgsAreNonInteractive(t *testing.T) {
 }
 ```
 
-- [ ] **Step 2: Run** → FAIL.
-- [ ] **Step 3: Implement** builders returning `[]string` exactly per the reference table; `NeedsAdmin` is `true` for all choco writes and for winget only when `pkg.Source == "winget"` and the package is machine-scoped (default false in v1).
-- [ ] **Step 4: Run** `go test ./internal/pkgmgr -v` → PASS.
-- [ ] **Step 5: Commit** `feat(pkgmgr): operation model and non-interactive argument builders`.
+- [x] **Step 2: Run** → FAIL.
+- [x] **Step 3: Implement** builders returning `[]string` exactly per the reference table; `NeedsAdmin` is `true` for all choco writes and for winget only when `pkg.Source == "winget"` and the package is machine-scoped (default false in v1).
+- [x] **Step 4: Run** `go test ./internal/pkgmgr -v` → PASS.
+- [x] **Step 5: Commit** `feat(pkgmgr): operation model and non-interactive argument builders`.
 
 ### Task 13: Confirmation overlay and operation queue
 
