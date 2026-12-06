@@ -1,0 +1,5 @@
+Name                               Id                        Version         Match         Source
+-------------------------------------------------------------------------------------------------
+7-Zip                              7zip.7zip                 26.06           Moniker: 7zip winget
+Advanced Archive Password Recovery Elcomsoft.ArchivePassword 4.66.266.6965   Tag: 7zip     winget
+NanaZip                            M2Team.NanaZip            7.0.1882.0      Tag: 7zip     winget

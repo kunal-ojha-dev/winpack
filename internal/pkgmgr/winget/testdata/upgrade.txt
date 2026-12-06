@@ -1,0 +1,6 @@
+Name                                                         Id                                 Version          Available        Source
+----------------------------------------------------------------------------------------------------------------------------------------
+App Installer                                                Microsoft.AppInstaller             1.29.379.0       1.29.380         winget
+Git                                                          Git.Git                            2.55.0.3         2.56.1           winget
+OpenAL                                                       CreativeTechnology.OpenAL          Unknown          1.1              winget
+25 upgrades available.

@@ -79,6 +79,7 @@ type Package struct {
     Source    string // "winget" | "choco" | "scoop" | future
     Installed bool
     Outdated  bool
+    Truncated bool // manager replaced the end of a field with "…"
 }
 
 type Info struct {

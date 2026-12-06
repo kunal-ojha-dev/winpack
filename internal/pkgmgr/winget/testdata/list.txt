@@ -1,0 +1,9 @@
+Name                                                         Id                                                                                    Version                 Available        Source
+--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+AMD Radeon Software                                          MSIX\AdvancedMicroDevicesInc-2.AMDRadeonSoftware_10.20.40028.0_x64__0a9344xs7nr4m     10.20.40028.0                            
+App Installer                                                Microsoft.AppInstaller                                                                1.29.379.0              1.29.380         winget
+AutoHotkey (user)                                            AutoHotkey.AutoHotkey                                                                 2.0.31                  2.0.33           winget
+AV1 Video Extension                                          MSIX\Microsoft.AV1VideoExtension_2.0.35.0_x64__8wekyb3d8bbwe                          2.0.35.0                                 
+AVC Encoder Video Extension                                  MSIX\Microsoft.AVCEncoderVideoExtension_1.1.57.0_x64__8wekyb3d8bbwe                   1.1.57.0                                 
+Base64 Converter for Command Palette                         MSIX\56263bdbai.Base64ConverterforCommandPalette_0.0.1.0_x64__5wvpqmt3a9dj6           0.0.1.0                                  
+Bun                                                          ARP\User\X64\Bun                                                                      Unknown                                  

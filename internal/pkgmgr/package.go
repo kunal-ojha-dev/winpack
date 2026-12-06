@@ -11,6 +11,7 @@ type Package struct {
 	Source    string // manager name: "winget", "choco", "scoop"
 	Installed bool
 	Outdated  bool
+	Truncated bool // manager shortened a field with an ellipsis
 }
 
 // Key returns a stable identity for the package, scoped to its manager.
