@@ -398,11 +398,11 @@ func TestRunCancelStopsProcess(t *testing.T) {
 - Consumes: `pkgmgr.Manager`, `pkgmgr.Package`, `runner.Run`.
 - Produces: `func New() pkgmgr.Manager`; `func parseLimitOutput(data []byte) ([]pkgmgr.Package, error)`; `func parseOutdated(data []byte) ([]pkgmgr.Package, error)`.
 
-- [ ] **Step 1: Write failing parser tests** against fixtures: `TestParseListLimitOutput` (`7zip|24.09` → one package, `Source: "choco"`); `TestParseSearch`; `TestParseOutdated` (`name|current|available|pinned` → `Latest` set, `Outdated: true`); `TestParseMalformedReturnsError` (garbage line → error mentioning the line, no panic); `TestParseEmptyOutput` (→ empty slice, nil error).
-- [ ] **Step 2: Run** → FAIL.
-- [ ] **Step 3: Implement** commands exactly as the reference table; parse `|`-separated rows; skip blank lines; return a wrapped error with line number on shape mismatch.
-- [ ] **Step 4: Run** `go test ./internal/pkgmgr/choco -v` → PASS. This pins Review Focus #2.
-- [ ] **Step 5: Commit** `feat(choco): list, search, and outdated parsers`.
+- [x] **Step 1: Write failing parser tests** against fixtures: `TestParseListLimitOutput` (`7zip|24.09` → one package, `Source: "choco"`); `TestParseSearch`; `TestParseOutdated` (`name|current|available|pinned` → `Latest` set, `Outdated: true`); `TestParseMalformedReturnsError` (garbage line → error mentioning the line, no panic); `TestParseEmptyOutput` (→ empty slice, nil error).
+- [x] **Step 2: Run** → FAIL.
+- [x] **Step 3: Implement** commands exactly as the reference table; parse `|`-separated rows; skip blank lines; return a wrapped error with line number on shape mismatch.
+- [x] **Step 4: Run** `go test ./internal/pkgmgr/choco -v` → PASS. This pins Review Focus #2.
+- [x] **Step 5: Commit** `feat(choco): list, search, and outdated parsers`.
 
 ### Task 9: Scoop read path
 
@@ -414,11 +414,11 @@ func TestRunCancelStopsProcess(t *testing.T) {
 - Consumes: same as Task 8.
 - Produces: `func New() pkgmgr.Manager`; `func parseList`, `func parseSearch`, `func parseStatus` with the same `([]pkgmgr.Package, error)` shape.
 
-- [ ] **Step 1: Write failing tests:** `TestParseList` (header `Name Version Source Updated Apps` and two rows); `TestParseSearch` (`bucket/app version` lines → ID `bucket/app`); `TestParseStatus` (outdated rows set `Latest` and `Outdated`); `TestParseIgnoresBannerLines` (`'scoop' is not recognized` style preamble does not become a package).
-- [ ] **Step 2: Run** → FAIL.
-- [ ] **Step 3: Implement** with header detection and fixed-width slicing; treat lines before the header as noise.
-- [ ] **Step 4: Run** `go test ./internal/pkgmgr/scoop -v` → PASS.
-- [ ] **Step 5: Commit** `feat(scoop): list, search, and status parsers`.
+- [x] **Step 1: Write failing tests:** `TestParseList` (header `Name Version Source Updated Apps` and two rows); `TestParseSearch` (`bucket/app version` lines → ID `bucket/app`); `TestParseStatus` (outdated rows set `Latest` and `Outdated`); `TestParseIgnoresBannerLines` (`'scoop' is not recognized` style preamble does not become a package).
+- [x] **Step 2: Run** → FAIL.
+- [x] **Step 3: Implement** with header detection and fixed-width slicing; treat lines before the header as noise.
+- [x] **Step 4: Run** `go test ./internal/pkgmgr/scoop -v` → PASS.
+- [x] **Step 5: Commit** `feat(scoop): list, search, and status parsers`.
 
 ### Task 10: Winget read path
 
@@ -430,11 +430,11 @@ func TestRunCancelStopsProcess(t *testing.T) {
 - Consumes: same as Task 8.
 - Produces: `func New() pkgmgr.Manager`; `func parseTable(data []byte, columns []string) ([]pkgmgr.Package, error)` where `columns` names the header fields to extract by offset.
 
-- [ ] **Step 1: Write failing tests:** `TestParseTableSearch` (`Name Id Version Match Source` header, two rows); `TestParseTableList` (includes `Available`); `TestParseTableSkipsProgressNoise` (lines containing `█`, `-`, `\` spinner frames are ignored); `TestParseTableNoHeaderReturnsError`; `TestParseTableTruncatedRow` (row shorter than header → best-effort row, no panic).
-- [ ] **Step 2: Run** → FAIL.
-- [ ] **Step 3: Implement** header-offset parsing: locate header line, compute start index of each requested column, slice rows, trim; strip a trailing `…` marker and mark the row as truncated.
-- [ ] **Step 4: Run** `go test ./internal/pkgmgr/winget -v` → PASS.
-- [ ] **Step 5: Commit** `feat(winget): table parser for list, search, and upgrade`.
+- [x] **Step 1: Write failing tests:** `TestParseTableSearch` (`Name Id Version Match Source` header, two rows); `TestParseTableList` (includes `Available`); `TestParseTableSkipsProgressNoise` (lines containing `█`, `-`, `\` spinner frames are ignored); `TestParseTableNoHeaderReturnsError`; `TestParseTableTruncatedRow` (row shorter than header → best-effort row, no panic).
+- [x] **Step 2: Run** → FAIL.
+- [x] **Step 3: Implement** header-offset parsing: locate header line, compute start index of each requested column, slice rows, trim; strip a trailing `…` marker and mark the row as truncated.
+- [x] **Step 4: Run** `go test ./internal/pkgmgr/winget -v` → PASS.
+- [x] **Step 5: Commit** `feat(winget): table parser for list, search, and upgrade`.
 
 ### Task 11: Installed and Search tabs
 
@@ -450,11 +450,11 @@ func TestRunCancelStopsProcess(t *testing.T) {
   - `func loadInstalledCmd(ctx context.Context, managers []pkgmgr.Manager) tea.Cmd` (fans out sequentially in v1; parallelized in Task 26).
   - `func searchCmd(ctx context.Context, managers []pkgmgr.Manager, query string) tea.Cmd`.
 
-- [ ] **Step 1: Write failing tests:** `TestInstalledMsgPopulatesTable`; `TestSearchRequiresQuery` (empty query shows hint, no command); `TestNoManagersShowsGuidance` (renders install instructions, pins Review Focus #1 at the UI); `TestParserErrorKeepsPreviousRows` (error banner plus old rows); `TestTabSwitchPreservesFilter`.
-- [ ] **Step 2: Run** → FAIL.
-- [ ] **Step 3: Implement** the table with columns Name, Version, Latest, Source; `textinput` for the query; `spinner` while loading; error banner row.
-- [ ] **Step 4: Verify manually** against real winget, choco, and scoop installs.
-- [ ] **Step 5: Run** `go test -race ./...` → PASS, then commit `feat(ui): installed and search tabs with per-manager fan-out`.
+- [x] **Step 1: Write failing tests:** `TestInstalledMsgPopulatesTable`; `TestSearchRequiresQuery` (empty query shows hint, no command); `TestNoManagersShowsGuidance` (renders install instructions, pins Review Focus #1 at the UI); `TestParserErrorKeepsPreviousRows` (error banner plus old rows); `TestTabSwitchPreservesFilter`.
+- [x] **Step 2: Run** → FAIL.
+- [x] **Step 3: Implement** the table with columns Name, Version, Latest, Source; `textinput` for the query; `spinner` while loading; error banner row.
+- [x] **Step 4: Verify manually** against real winget, choco, and scoop installs.
+- [x] **Step 5: Run** `go test -race ./...` → PASS, then commit `feat(ui): installed and search tabs with per-manager fan-out`.
 
 ---
 

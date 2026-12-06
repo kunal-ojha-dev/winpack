@@ -11,6 +11,8 @@ import (
 
 // streamCmd runs spec, forwarding each output line to the program as a
 // LineMsg, and finishes with a DoneMsg.
+//
+//nolint:unused // the install/uninstall/upgrade commands (Task 13) stream through this.
 func streamCmd(ctx context.Context, program *tea.Program, spec runner.Spec, source string) tea.Cmd {
 	return func() tea.Msg {
 		w := &lineWriter{source: source}
