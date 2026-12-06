@@ -302,7 +302,7 @@ func TestAvailableWithNoManagersReturnsEmptyNotError(t *testing.T) {
   - `func LookPath(name string) (string, error)` returning `ErrNotFound` when absent.
   - `var ErrNotFound error`.
 
-- [ ] **Step 1: Write failing tests:**
+- [x] **Step 1: Write failing tests:**
 
 ```go
 func TestRunStreamsStdoutAndStderr(t *testing.T) {
@@ -340,10 +340,10 @@ func TestRunCancelStopsProcess(t *testing.T) {
 }
 ```
 
-- [ ] **Step 2: Run** `go test ./internal/runner -v` → FAIL.
-- [ ] **Step 3: Implement** with `exec.CommandContext`, both pipes wired to `out`, `cmd.Wait` for exit code, and `%w` wrapping of `ctx.Err()`.
-- [ ] **Step 4: Run** `go test -race ./internal/runner -v` → PASS.
-- [ ] **Step 5: Commit** `feat(runner): stream subprocess output with cancellation`.
+- [x] **Step 2: Run** `go test ./internal/runner -v` → FAIL.
+- [x] **Step 3: Implement** with `exec.CommandContext`, both pipes wired to `out`, `cmd.Wait` for exit code, and `%w` wrapping of `ctx.Err()`.
+- [x] **Step 4: Run** `go test -race ./internal/runner -v` → PASS.
+- [x] **Step 5: Commit** `feat(runner): stream subprocess output with cancellation`.
 
 ### Task 6: Output sanitizer
 
@@ -354,11 +354,11 @@ func TestRunCancelStopsProcess(t *testing.T) {
 - Consumes: nothing.
 - Produces: `func Sanitize(line string) string` — strips ANSI CSI/OSC sequences, collapses carriage-return progress to the final segment, trims trailing space.
 
-- [ ] **Step 1: Write table-driven test** with cases: plain text unchanged; `\x1b[32mok\x1b[0m` → `ok`; `50%\r80%\r100%` → `100%`; OSC title sequence removed; empty input → empty.
-- [ ] **Step 2: Run** → FAIL.
-- [ ] **Step 3: Implement** with `regexp` compiled once at package level.
-- [ ] **Step 4: Run** `go test -race ./internal/runner` → PASS.
-- [ ] **Step 5: Commit** `feat(runner): sanitize ANSI and carriage-return output`.
+- [x] **Step 1: Write table-driven test** with cases: plain text unchanged; `\x1b[32mok\x1b[0m` → `ok`; `50%\r80%\r100%` → `100%`; OSC title sequence removed; empty input → empty.
+- [x] **Step 2: Run** → FAIL.
+- [x] **Step 3: Implement** with `regexp` compiled once at package level.
+- [x] **Step 4: Run** `go test -race ./internal/runner` → PASS.
+- [x] **Step 5: Commit** `feat(runner): sanitize ANSI and carriage-return output`.
 
 ### Task 7: Log pane and cancellation wiring
 
@@ -375,11 +375,11 @@ func TestRunCancelStopsProcess(t *testing.T) {
   - Root `type Model struct` with `log viewport.Model`, `cancel context.CancelFunc`.
   - `func New() Model`.
 
-- [ ] **Step 1: Write failing tests:** `TestLineMsgAppendsToLog` (Update returns model whose viewport contains the text); `TestDoneMsgWithErrorShowsBanner`; `TestResizeTinyTerminalDoesNotPanic` (send `tea.WindowSizeMsg{Width: 20, Height: 5}` then call `View`); `TestEscCancelsActiveCommand` (with a cancel func recorded, `esc` invokes it).
-- [ ] **Step 2: Run** `go test ./internal/ui -v` → FAIL.
-- [ ] **Step 3: Implement** `lineWriter` (buffers partial lines, sends `Sanitize`d `LineMsg`), `streamCmd`, and the log viewport. `esc` calls the stored cancel and sets status "cancelling".
-- [ ] **Step 4: Wire `v`** to run `winget --version` and verify manually in Windows Terminal.
-- [ ] **Step 5: Run** `go test -race ./...` → PASS, then commit `feat(ui): stream command output into a log pane`.
+- [x] **Step 1: Write failing tests:** `TestLineMsgAppendsToLog` (Update returns model whose viewport contains the text); `TestDoneMsgWithErrorShowsBanner`; `TestResizeTinyTerminalDoesNotPanic` (send `tea.WindowSizeMsg{Width: 20, Height: 5}` then call `View`); `TestEscCancelsActiveCommand` (with a cancel func recorded, `esc` invokes it).
+- [x] **Step 2: Run** `go test ./internal/ui -v` → FAIL.
+- [x] **Step 3: Implement** `lineWriter` (buffers partial lines, sends `Sanitize`d `LineMsg`), `streamCmd`, and the log viewport. `esc` calls the stored cancel and sets status "cancelling".
+- [x] **Step 4: Wire `v`** to run `winget --version` and verify manually in Windows Terminal.
+- [x] **Step 5: Run** `go test -race ./...` → PASS, then commit `feat(ui): stream command output into a log pane`.
 
 ---
 
