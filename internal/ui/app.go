@@ -55,6 +55,9 @@ type Model struct {
 	searched      bool
 	lastQuery     string
 
+	queue   []pkgmgr.Op
+	confirm *pkgmgr.Op
+
 	width  int
 	height int
 }
@@ -120,6 +123,14 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.applyUpdates(msg)
 		return m, nil
 
+	case ConfirmMsg:
+		m.openConfirm(msg.Op)
+		return m, nil
+
+	case OpDoneMsg:
+		cmd := m.applyOpDone(msg)
+		return m, cmd
+
 	case spinner.TickMsg:
 		if !m.loading {
 			return m, nil
@@ -151,7 +162,10 @@ func (m Model) View() tea.View {
 	b.WriteString(m.tabBar())
 	b.WriteString("\n")
 
-	if m.showGuidance() {
+	if m.confirm != nil {
+		b.WriteString(m.confirmView())
+		b.WriteString("\n")
+	} else if m.showGuidance() {
 		if m.detected {
 			b.WriteString(guidance)
 		} else {
@@ -254,6 +268,15 @@ func (m Model) emptyState() string {
 
 // help renders the keybindings available in the current mode.
 func (m Model) help() string {
+	if m.confirm != nil {
+		return "y / enter run   esc cancel"
+	}
+	if m.running {
+		if len(m.queue) > 0 {
+			return fmt.Sprintf("esc cancel running op   %d queued   ctrl+c quit", len(m.queue))
+		}
+		return "esc cancel running op   ctrl+c quit"
+	}
 	if m.tab == TabSearch {
 		return "enter search   tab switch   esc cancel   ctrl+c quit"
 	}
@@ -282,7 +305,23 @@ func (m Model) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	switch msg.String() {
 	case "ctrl+c":
 		return m, tea.Quit
+	}
 
+	if m.confirm != nil {
+		switch msg.String() {
+		case "y", "enter":
+			op := *m.confirm
+			m.confirm = nil
+			cmd := m.enqueue(op)
+			return m, cmd
+		case "n", "esc":
+			m.closeConfirm()
+			return m, nil
+		}
+		return m, nil
+	}
+
+	switch msg.String() {
 	case "tab":
 		m.tab = m.tab.next()
 		m.refreshTable()

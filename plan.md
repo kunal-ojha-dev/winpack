@@ -519,11 +519,11 @@ func TestAllWriteArgsAreNonInteractive(t *testing.T) {
   - `func (m *Model) enqueue(op pkgmgr.Op) tea.Cmd` — starts immediately if idle, otherwise appends.
   - `func (m *Model) startNext() tea.Cmd`.
 
-- [ ] **Step 1: Write failing tests:** `TestConfirmShowsExactCommand` (overlay text contains `Op.Command()`); `TestCancelConfirmRunsNothing`; `TestQueueRunsOneAtATime` (enqueue two ops against a fake manager that blocks; assert only one started); `TestEscCancelsRunningOpAndAdvancesQueue` (pins Review Focus #3).
-- [ ] **Step 2: Run** → FAIL.
-- [ ] **Step 3: Implement** overlay as a bordered Lip Gloss box rendered over the table; queue as a slice plus `running bool`; `esc` cancels the active context, then advances.
-- [ ] **Step 4: Run** `go test ./internal/ui -v` → PASS.
-- [ ] **Step 5: Commit** `feat(ui): confirmation overlay and serialized operation queue`.
+- [x] **Step 1: Write failing tests:** `TestConfirmShowsExactCommand` (overlay text contains `Op.Command()`); `TestCancelConfirmRunsNothing`; `TestQueueRunsOneAtATime` (enqueue two ops against a fake manager that blocks; assert only one started); `TestEscCancelsRunningOpAndAdvancesQueue` (pins Review Focus #3).
+- [x] **Step 2: Run** → FAIL.
+- [x] **Step 3: Implement** overlay as a bordered Lip Gloss box rendered over the table; queue as a slice plus `running bool`; `esc` cancels the active context, then advances.
+- [x] **Step 4: Run** `go test ./internal/ui -v` → PASS.
+- [x] **Step 5: Commit** `feat(ui): confirmation overlay and serialized operation queue`.
 
 ### Task 14: Winget and Scoop writes
 
