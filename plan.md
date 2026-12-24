@@ -701,11 +701,11 @@ func TestAllWriteArgsAreNonInteractive(t *testing.T) {
 - Consumes: `os.UserConfigDir`.
 - Produces: `func Load() (Config, error)` and `func Save(c Config) error` writing `%APPDATA%\winpack\config.json`; `func NewLogger() (*os.File, error)` writing `%LOCALAPPDATA%\winpack\logs\winpack-<date>.log`.
 
-- [ ] **Step 1: Write failing tests** using `t.Setenv("APPDATA", t.TempDir())`: `TestLoadMissingReturnsDefaults`; `TestSaveLoadRoundTrip`; `TestCorruptConfigFallsBackToDefaults` (invalid JSON → defaults plus a warning, no error).
-- [ ] **Step 2: Run** → FAIL.
-- [ ] **Step 3: Implement** with `encoding/json`; persist last tab, sort key, filter, and show-help.
-- [ ] **Step 4: Run** `go test -race ./...` → PASS.
-- [ ] **Step 5: Commit** `feat: persist settings and write a session log`.
+- [x] **Step 1: Write failing tests** using `t.Setenv("APPDATA", t.TempDir())`: `TestLoadMissingReturnsDefaults`; `TestSaveLoadRoundTrip`; `TestCorruptConfigFallsBackToDefaults` (invalid JSON → defaults plus a warning, no error).
+- [x] **Step 2: Run** → FAIL.
+- [x] **Step 3: Implement** with `encoding/json`; persist last tab, sort key, filter, and show-help.
+- [x] **Step 4: Run** `go test -race ./...` → PASS.
+- [x] **Step 5: Commit** `feat: persist settings and write a session log`.
 
 ---
 

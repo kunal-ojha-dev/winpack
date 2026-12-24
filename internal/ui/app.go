@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"strings"
 
 	"charm.land/bubbles/v2/help"
@@ -69,6 +70,7 @@ type Model struct {
 
 	keys   KeyMap
 	help   help.Model
+	logger io.Writer
 	width  int
 	height int
 }
@@ -542,6 +544,10 @@ func (m Model) applyManagers(msg ManagersMsg) (tea.Model, tea.Cmd) {
 	}
 
 	m.applyFocus()
+	if m.tab == TabUpdates {
+		cmd := m.startUpdates()
+		return m, cmd
+	}
 	cmd := m.startInstalled()
 	return m, cmd
 }
