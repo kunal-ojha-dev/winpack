@@ -755,11 +755,11 @@ func TestAllWriteArgsAreNonInteractive(t *testing.T) {
 - Consumes: `golang.org/x/sync/errgroup` (already in `go.sum`).
 - Produces: `func InstalledAll(ctx context.Context, ms []pkgmgr.Manager) ([]pkgmgr.Package, []error)` and `SearchAll`, each with a per-manager 90 s timeout and partial results on failure.
 
-- [ ] **Step 1: Write failing tests:** `TestInstalledAllReturnsPartialResults` (one fake errors, others return); `TestInstalledAllRespectsPerManagerTimeout` (a fake that blocks past 90 s is cancelled via a shortened injected timeout); `TestInstalledAllDedupesByKey`.
-- [ ] **Step 2: Run** → FAIL.
-- [ ] **Step 3: Implement** with `errgroup.WithContext`, a mutex-protected result slice, and sorted output by `Source` then `Name`.
-- [ ] **Step 4: Run** `go test -race ./...` → PASS.
-- [ ] **Step 5: Commit** `perf: load manager state in parallel with partial results`.
+- [x] **Step 1: Write failing tests:** `TestInstalledAllReturnsPartialResults` (one fake errors, others return); `TestInstalledAllRespectsPerManagerTimeout` (a fake that blocks past 90 s is cancelled via a shortened injected timeout); `TestInstalledAllDedupesByKey`.
+- [x] **Step 2: Run** → FAIL.
+- [x] **Step 3: Implement** with `errgroup.WithContext`, a mutex-protected result slice, and sorted output by `Source` then `Name`.
+- [x] **Step 4: Run** `go test -race ./...` → PASS.
+- [x] **Step 5: Commit** `perf: load manager state in parallel with partial results`.
 
 ### Task 27: Release pipeline and docs
 

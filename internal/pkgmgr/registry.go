@@ -4,9 +4,18 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"sort"
+	"sync"
+	"time"
+
+	"golang.org/x/sync/errgroup"
 
 	"winpack/internal/runner"
 )
+
+// managerTimeout bounds each manager's read during a fan-out load. A manager
+// that misses the deadline reports an error while the other results survive.
+const managerTimeout = 90 * time.Second
 
 // Detected pairs a manager with the information gathered during detection.
 type Detected struct {
@@ -67,4 +76,113 @@ func availableFrom(ctx context.Context, managers []Manager) ([]Detected, []error
 	}
 
 	return detected, errs
+}
+
+// InstalledAll queries every manager in parallel and returns the merged
+// packages sorted by Source then Name. A failing or slow manager contributes
+// an error while the remaining managers' packages are kept.
+func InstalledAll(ctx context.Context, managers []Manager) ([]Package, []error) {
+	return installedAll(ctx, managers, managerTimeout)
+}
+
+func installedAll(ctx context.Context, managers []Manager, timeout time.Duration) ([]Package, []error) {
+	return loadAll(ctx, managers, timeout, func(ctx context.Context, m Manager) ([]Package, error) {
+		return m.Installed(ctx)
+	})
+}
+
+// SearchAll queries every manager in parallel for query and returns the merged
+// results sorted by Source then Name, with partial results on failure.
+func SearchAll(ctx context.Context, managers []Manager, query string) ([]Package, []error) {
+	return loadAll(ctx, managers, managerTimeout, func(ctx context.Context, m Manager) ([]Package, error) {
+		return m.Search(ctx, query)
+	})
+}
+
+// UpdatesAll queries every manager in parallel for outdated packages and
+// returns the merged results sorted by Source then Name, with partial results
+// on failure.
+func UpdatesAll(ctx context.Context, managers []Manager) ([]Package, []error) {
+	return loadAll(ctx, managers, managerTimeout, func(ctx context.Context, m Manager) ([]Package, error) {
+		return m.Updates(ctx)
+	})
+}
+
+// loadAll runs load for each manager concurrently, giving each its own timeout
+// derived from ctx, then sorts and dedupes the merged packages by Key.
+func loadAll(
+	ctx context.Context,
+	managers []Manager,
+	timeout time.Duration,
+	load func(context.Context, Manager) ([]Package, error),
+) ([]Package, []error) {
+	if len(managers) == 0 {
+		return []Package{}, nil
+	}
+
+	group, groupCtx := errgroup.WithContext(ctx)
+
+	var mu sync.Mutex
+	packages := make([]Package, 0)
+	var errs []error
+
+	for _, manager := range managers {
+		manager := manager
+		group.Go(func() error {
+			managerCtx, cancel := context.WithTimeout(groupCtx, timeout)
+			defer cancel()
+
+			pkgs, err := load(managerCtx, manager)
+
+			mu.Lock()
+			defer mu.Unlock()
+			if err != nil {
+				errs = append(errs, fmt.Errorf("%s: %w", manager.Name(), err))
+				return nil
+			}
+			packages = append(packages, pkgs...)
+			return nil
+		})
+	}
+
+	// Goroutines never return an error, so Wait only synchronizes completion.
+	_ = group.Wait()
+
+	packages = sortAndDedupe(packages)
+	sort.SliceStable(errs, func(i, j int) bool {
+		return errs[i].Error() < errs[j].Error()
+	})
+	return packages, errs
+}
+
+// sortAndDedupe orders packages by Source then Name and drops duplicate Keys,
+// keeping the first after sorting so the result is deterministic.
+func sortAndDedupe(pkgs []Package) []Package {
+	sort.SliceStable(pkgs, func(i, j int) bool {
+		if pkgs[i].Source != pkgs[j].Source {
+			return pkgs[i].Source < pkgs[j].Source
+		}
+		if pkgs[i].Name != pkgs[j].Name {
+			return pkgs[i].Name < pkgs[j].Name
+		}
+		if pkgs[i].ID != pkgs[j].ID {
+			return pkgs[i].ID < pkgs[j].ID
+		}
+		if pkgs[i].Version != pkgs[j].Version {
+			return pkgs[i].Version < pkgs[j].Version
+		}
+		return pkgs[i].Latest < pkgs[j].Latest
+	})
+
+	out := make([]Package, 0, len(pkgs))
+	seen := make(map[string]struct{}, len(pkgs))
+	for _, pkg := range pkgs {
+		key := pkg.Key()
+		if _, dup := seen[key]; dup {
+			continue
+		}
+		seen[key] = struct{}{}
+		out = append(out, pkg)
+	}
+	return out
 }

@@ -2,8 +2,6 @@ package ui
 
 import (
 	"context"
-	"fmt"
-	"sort"
 
 	tea "charm.land/bubbletea/v2"
 
@@ -84,55 +82,29 @@ func detectCmd(ctx context.Context) tea.Cmd {
 	}
 }
 
-// loadInstalledCmd queries each manager in turn. v1 runs them sequentially so
-// a slow manager cannot multiply its effect on startup; Task 26 parallelizes.
+// loadInstalledCmd queries every manager in parallel with per-manager
+// timeouts in pkgmgr.InstalledAll.
 func loadInstalledCmd(ctx context.Context, managers []pkgmgr.Manager) tea.Cmd {
 	return func() tea.Msg {
-		msg := InstalledMsg{Packages: make([]pkgmgr.Package, 0)}
-		for _, manager := range managers {
-			pkgs, err := manager.Installed(ctx)
-			if err != nil {
-				msg.Errs = append(msg.Errs, fmt.Errorf("%s: %w", manager.Name(), err))
-				continue
-			}
-			msg.Packages = append(msg.Packages, pkgs...)
-		}
-		msg.Packages = sortPackages(msg.Packages)
-		return msg
+		pkgs, errs := pkgmgr.InstalledAll(ctx, managers)
+		return InstalledMsg{Packages: pkgs, Errs: errs}
 	}
 }
 
-// searchCmd queries each manager for query.
+// searchCmd queries every manager in parallel for query.
 func searchCmd(ctx context.Context, managers []pkgmgr.Manager, query string) tea.Cmd {
 	return func() tea.Msg {
-		msg := SearchResultsMsg{Query: query, Packages: make([]pkgmgr.Package, 0)}
-		for _, manager := range managers {
-			pkgs, err := manager.Search(ctx, query)
-			if err != nil {
-				msg.Errs = append(msg.Errs, fmt.Errorf("%s: %w", manager.Name(), err))
-				continue
-			}
-			msg.Packages = append(msg.Packages, pkgs...)
-		}
-		msg.Packages = sortPackages(msg.Packages)
-		return msg
+		pkgs, errs := pkgmgr.SearchAll(ctx, managers, query)
+		return SearchResultsMsg{Query: query, Packages: pkgs, Errs: errs}
 	}
 }
 
-// loadUpdatesCmd queries each manager for packages with a newer version.
+// loadUpdatesCmd queries every manager in parallel for packages with a newer
+// version.
 func loadUpdatesCmd(ctx context.Context, managers []pkgmgr.Manager) tea.Cmd {
 	return func() tea.Msg {
-		msg := UpdatesMsg{Packages: make([]pkgmgr.Package, 0)}
-		for _, manager := range managers {
-			pkgs, err := manager.Updates(ctx)
-			if err != nil {
-				msg.Errs = append(msg.Errs, fmt.Errorf("%s: %w", manager.Name(), err))
-				continue
-			}
-			msg.Packages = append(msg.Packages, pkgs...)
-		}
-		msg.Packages = sortPackages(msg.Packages)
-		return msg
+		pkgs, errs := pkgmgr.UpdatesAll(ctx, managers)
+		return UpdatesMsg{Packages: pkgs, Errs: errs}
 	}
 }
 
@@ -168,19 +140,4 @@ func bulkUpgradeCmd(ctx context.Context, program *tea.Program, managers []pkgmgr
 
 		return msg
 	}
-}
-
-// sortPackages orders rows by display name, then by manager and id so the
-// merged table is deterministic.
-func sortPackages(pkgs []pkgmgr.Package) []pkgmgr.Package {
-	sort.SliceStable(pkgs, func(i, j int) bool {
-		if pkgs[i].Name != pkgs[j].Name {
-			return pkgs[i].Name < pkgs[j].Name
-		}
-		if pkgs[i].Source != pkgs[j].Source {
-			return pkgs[i].Source < pkgs[j].Source
-		}
-		return pkgs[i].ID < pkgs[j].ID
-	})
-	return pkgs
 }
