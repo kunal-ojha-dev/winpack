@@ -1,76 +1,146 @@
 package ui
 
 import (
+	"context"
+	"errors"
+	"fmt"
+	"io"
 	"strings"
+	"sync/atomic"
 	"testing"
 
 	tea "charm.land/bubbletea/v2"
 
+	"winpack/internal/elevate"
 	"winpack/internal/pkgmgr"
 )
 
-func TestAdminOpShowsElevationBanner(t *testing.T) {
-	b := newBlockingManager("fake")
-	op := opFor(b, pkgmgr.OpInstall, "chocolatey")
+type failingManager struct {
+	name  string
+	err   error
+	calls atomic.Int32
+}
+
+func (f *failingManager) Name() string { return f.name }
+
+func (*failingManager) Detect(context.Context) (pkgmgr.Info, error) { return pkgmgr.Info{}, nil }
+func (*failingManager) Installed(context.Context) ([]pkgmgr.Package, error) {
+	return nil, nil
+}
+func (*failingManager) Search(context.Context, string) ([]pkgmgr.Package, error) {
+	return nil, nil
+}
+func (*failingManager) Updates(context.Context) ([]pkgmgr.Package, error) { return nil, nil }
+
+func (f *failingManager) Install(context.Context, pkgmgr.Package, io.Writer) error {
+	f.calls.Add(1)
+	return f.err
+}
+
+func (f *failingManager) Uninstall(context.Context, pkgmgr.Package, io.Writer) error {
+	f.calls.Add(1)
+	return f.err
+}
+
+func (f *failingManager) Upgrade(context.Context, pkgmgr.Package, io.Writer) error {
+	f.calls.Add(1)
+	return f.err
+}
+
+// adminArgManager reports that every operation needs elevation.
+type adminArgManager struct {
+	*blockingManager
+}
+
+func (*adminArgManager) ArgsFor(kind pkgmgr.OpKind, pkg pkgmgr.Package) ([]string, bool) {
+	return []string{kind.String(), pkg.ID}, true
+}
+
+func TestAdminOpStartsWithoutPlaceholderGate(t *testing.T) {
+	b := newBlockingManager("choco")
+	op := opFor(b, pkgmgr.OpInstall, "git")
 	op.NeedsAdmin = true
+	op.UseElevation = true
+
+	m := apply(t, New(), ConfirmMsg{Op: op})
+	if view := m.View().Content; !strings.Contains(view, "administrator rights") {
+		t.Fatalf("confirmation should warn about elevation:\n%s", view)
+	}
+
+	updated, cmd := m.Update(tea.KeyPressMsg{Code: 'y', Text: "y"})
+	m = updated.(Model)
+	if cmd == nil || !m.running {
+		t.Fatal("an admin op should start through the elevated manager")
+	}
+
+	done := runCmd(cmd)
+	if got := waitStarted(t, b); got != "install:git" {
+		t.Fatalf("unexpected operation: %q", got)
+	}
+	b.release <- struct{}{}
+	m = apply(t, m, waitDone(t, done))
+	if m.status != "install complete" {
+		t.Fatalf("unexpected status: %q", m.status)
+	}
+}
+
+func TestOpForMarksElevation(t *testing.T) {
+	b := newBlockingManager("choco")
+	admin := &adminArgManager{blockingManager: b}
+
+	m := New()
+	m.managers = []pkgmgr.Manager{admin}
+	m = apply(t, m, InstalledMsg{Packages: []pkgmgr.Package{{
+		Name: "Git", ID: "git", Source: "choco", Installed: true,
+	}}})
+
+	op, ok := m.opFor(pkgmgr.OpInstall)
+	if !ok {
+		t.Fatal("opFor did not build an admin operation")
+	}
+	if !op.NeedsAdmin || !op.UseElevation {
+		t.Fatalf("want NeedsAdmin and UseElevation, got %+v", op)
+	}
+}
+
+func TestCancelledElevationSurfacesStatus(t *testing.T) {
+	mgr := &failingManager{
+		name: "choco",
+		err:  fmt.Errorf("choco install: %w", elevate.ErrElevationCancelled),
+	}
+	op := pkgmgr.Op{
+		Kind:         pkgmgr.OpInstall,
+		Manager:      mgr,
+		Package:      pkgmgr.Package{ID: "git", Name: "Git", Source: "choco"},
+		Args:         []string{"install", "git", "-y", "--no-progress"},
+		NeedsAdmin:   true,
+		UseElevation: true,
+	}
 
 	m := apply(t, New(), ConfirmMsg{Op: op})
 	updated, cmd := m.Update(tea.KeyPressMsg{Code: 'y', Text: "y"})
 	m = updated.(Model)
-
-	if cmd != nil {
-		t.Fatal("an admin op must not return a command before Phase 5")
-	}
-	if m.running {
-		t.Fatal("an admin op must not start before Phase 5")
-	}
-	if !strings.Contains(m.status, "requires administrator (elevation arrives in Phase 5)") {
-		t.Fatalf("unexpected status: %q", m.status)
-	}
-	view := m.View().Content
-	for _, want := range []string{
-		"requires administrator (elevation arrives in Phase 5)",
-		"press e to elevate",
-	} {
-		if !strings.Contains(view, want) {
-			t.Fatalf("view missing %q:\n%s", want, view)
-		}
-	}
-}
-
-func TestAdminOpDoesNotStartUntilPhase5(t *testing.T) {
-	b := newBlockingManager("fake")
-	op := opFor(b, pkgmgr.OpUninstall, "chocolatey")
-	op.NeedsAdmin = true
-
-	m := New()
-	if cmd := m.enqueue(op); cmd != nil {
-		t.Fatal("enqueue must not return a command for an admin op")
-	}
-	if m.running || len(m.queue) != 0 {
-		t.Fatalf("admin op entered the queue: running=%v queue=%d", m.running, len(m.queue))
+	if cmd == nil || !m.running {
+		t.Fatal("accepting the confirmation should start the operation")
 	}
 
-	select {
-	case got := <-b.started:
-		t.Fatalf("admin op reached the manager: %q", got)
-	default:
+	msg := waitDone(t, runCmd(cmd))
+	if _, ok := msg.(OpDoneMsg); !ok {
+		t.Fatalf("want OpDoneMsg, got %T", msg)
 	}
-	if got := b.calls.Load(); got != 0 {
-		t.Fatalf("manager called %d times for an admin op", got)
-	}
+	m = apply(t, m, msg)
 
-	// Pressing e is a placeholder until Task 19: no command and no call.
-	updated, cmd := m.Update(tea.KeyPressMsg{Code: 'e', Text: "e"})
-	m = updated.(Model)
-	if cmd != nil {
-		t.Fatal("e must be a no-op placeholder until Phase 5")
+	if mgr.calls.Load() != 1 {
+		t.Fatalf("manager called %d times, want 1", mgr.calls.Load())
 	}
-	if got := b.calls.Load(); got != 0 {
-		t.Fatalf("pressing e started the op before Phase 5 (%d calls)", got)
+	if m.status != "elevation cancelled" {
+		t.Fatalf("status = %q, want elevation cancelled", m.status)
 	}
-	if !strings.Contains(m.View().Content, "press e to elevate") {
-		t.Fatalf("elevation affordance disappeared:\n%s", m.View().Content)
+	if m.err != nil {
+		t.Fatalf("cancelled elevation should not set an error banner: %v", m.err)
+	}
+	if !strings.Contains(m.View().Content, "elevation cancelled") {
+		t.Fatalf("view does not show elevation cancelled:\n%s", m.View().Content)
 	}
 }
 
@@ -93,5 +163,24 @@ func TestNonAdminOpUnaffected(t *testing.T) {
 	m = apply(t, m, waitDone(t, done))
 	if m.status != "install complete" {
 		t.Fatalf("unexpected status: %q", m.status)
+	}
+}
+
+func TestNeedsElevationErrorStillHandled(t *testing.T) {
+	mgr := &failingManager{name: "choco", err: pkgmgr.ErrNeedsElevation}
+	op := pkgmgr.Op{
+		Kind:    pkgmgr.OpInstall,
+		Manager: mgr,
+		Package: pkgmgr.Package{ID: "git", Source: "choco"},
+	}
+
+	m := New()
+	cmd := m.enqueue(op)
+	if cmd == nil {
+		t.Fatal("enqueue should start the operation")
+	}
+	m = apply(t, m, waitDone(t, runCmd(cmd)))
+	if !errors.Is(m.err, pkgmgr.ErrNeedsElevation) && m.status != "requires administrator" {
+		t.Fatalf("ErrNeedsElevation not surfaced: status=%q err=%v", m.status, m.err)
 	}
 }

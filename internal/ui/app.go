@@ -55,11 +55,10 @@ type Model struct {
 	searched      bool
 	lastQuery     string
 
-	queue        []pkgmgr.Op
-	confirm      *pkgmgr.Op
-	pendingAdmin *pkgmgr.Op
-	summary      []BulkOutcome
-	showSummary  bool
+	queue       []pkgmgr.Op
+	confirm     *pkgmgr.Op
+	summary     []BulkOutcome
+	showSummary bool
 
 	width  int
 	height int
@@ -290,9 +289,6 @@ func (m Model) help() string {
 		}
 		return "esc cancel running op   ctrl+c quit"
 	}
-	if m.pendingAdmin != nil {
-		return "e elevate   tab switch   r refresh   ctrl+c quit"
-	}
 	if m.tab == TabSearch {
 		if m.search.Focused() {
 			return "enter search   tab switch   esc cancel   ctrl+c quit"
@@ -405,11 +401,6 @@ func (m Model) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	}
 
 	switch msg.String() {
-	case "e":
-		if m.pendingAdmin != nil {
-			// Placeholder until Phase 5 wires the elevated helper.
-			return m, nil
-		}
 	case "r":
 		return m.refresh()
 	case "U":

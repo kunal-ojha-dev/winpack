@@ -631,11 +631,11 @@ func TestAllWriteArgsAreNonInteractive(t *testing.T) {
 - Consumes: `elevate.Run`, `pkgmgr.ErrNeedsElevation`.
 - Produces: choco `Install`/`Uninstall`/`Upgrade` route through `elevate.Run` when `NeedsAdmin`; `Op` gains `UseElevation bool`.
 
-- [ ] **Step 1: Write failing tests** with a fake `elevateRunner`: assert the request carries the choco executable, the exact args, and that lines reach the log sink; assert a cancelled UAC maps to `ErrElevationCancelled` and surfaces "elevation cancelled" in the UI.
-- [ ] **Step 2: Run** → FAIL.
-- [ ] **Step 3: Implement** the routing and remove the Phase 3 placeholder gate.
+- [x] **Step 1: Write failing tests** with a fake `elevateRunner`: assert the request carries the choco executable, the exact args, and that lines reach the log sink; assert a cancelled UAC maps to `ErrElevationCancelled` and surfaces "elevation cancelled" in the UI.
+- [x] **Step 2: Run** → FAIL.
+- [x] **Step 3: Implement** the routing and remove the Phase 3 placeholder gate.
 - [ ] **Step 4: Verify manually** with a real choco install (UAC prompt appears, output streams, list refreshes).
-- [ ] **Step 5: Commit** `feat(choco): elevated install, upgrade, and uninstall`.
+- [x] **Step 5: Commit** `feat(choco): elevated install, upgrade, and uninstall`.
 
 ---
 

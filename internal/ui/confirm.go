@@ -14,7 +14,11 @@ func (m Model) confirmView() string {
 		return ""
 	}
 
-	body := "Run this command?\n\n" + m.confirm.Command() + "\n\ny / enter run    esc cancel"
+	body := "Run this command?\n\n" + m.confirm.Command() + "\n"
+	if m.confirm.UseElevation {
+		body += "\nThis will prompt for administrator rights (UAC).\n"
+	}
+	body += "\ny / enter run    esc cancel"
 
 	return lipgloss.NewStyle().
 		Border(lipgloss.RoundedBorder()).

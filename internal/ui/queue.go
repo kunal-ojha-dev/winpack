@@ -8,6 +8,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
+	"winpack/internal/elevate"
 	"winpack/internal/pkgmgr"
 )
 
@@ -22,22 +23,10 @@ type OpDoneMsg struct {
 	Err error
 }
 
-// elevationStatus is shown when a write needs administrator rights. Task 19
-// replaces the placeholder with the elevated PowerShell helper.
-const elevationStatus = "requires administrator (elevation arrives in Phase 5)   press e to elevate"
-
 // enqueue starts op immediately when the queue is idle, otherwise it appends
-// and returns nil. Operations always run one at a time. Operations that need
-// administrator rights are parked until Phase 5 instead of being executed.
+// and returns nil. Operations always run one at a time; elevated managers
+// prompt for UAC from inside their write path.
 func (m *Model) enqueue(op pkgmgr.Op) tea.Cmd {
-	if op.NeedsAdmin {
-		m.pendingAdmin = &op
-		if !m.running {
-			m.status = elevationStatus
-		}
-		return nil
-	}
-
 	m.queue = append(m.queue, op)
 	if m.running {
 		return nil
@@ -109,23 +98,22 @@ func (m *Model) applyOpDone(msg OpDoneMsg) tea.Cmd {
 	m.cancel = nil
 
 	needsElevation := errors.Is(msg.Err, pkgmgr.ErrNeedsElevation)
-	if needsElevation {
-		op := msg.Op
-		m.pendingAdmin = &op
+	switch {
+	case errors.Is(msg.Err, elevate.ErrElevationCancelled):
+		m.status = "elevation cancelled"
 		m.err = nil
-		m.status = elevationStatus
-	} else {
-		switch {
-		case msg.Err == nil:
-			m.status = msg.Op.Kind.String() + " complete"
-			m.err = nil
-		case errors.Is(msg.Err, context.Canceled):
-			m.status = "cancelled: " + msg.Op.Kind.String()
-			m.err = nil
-		default:
-			m.err = msg.Err
-			m.status = msg.Op.Kind.String() + " failed"
-		}
+	case needsElevation:
+		m.status = "requires administrator"
+		m.err = nil
+	case msg.Err == nil:
+		m.status = msg.Op.Kind.String() + " complete"
+		m.err = nil
+	case errors.Is(msg.Err, context.Canceled):
+		m.status = "cancelled: " + msg.Op.Kind.String()
+		m.err = nil
+	default:
+		m.err = msg.Err
+		m.status = msg.Op.Kind.String() + " failed"
 	}
 
 	var refresh tea.Cmd
@@ -138,9 +126,6 @@ func (m *Model) applyOpDone(msg OpDoneMsg) tea.Cmd {
 		}
 	}
 	next := m.startNext()
-	if m.pendingAdmin != nil && !m.running && next == nil {
-		m.status = elevationStatus
-	}
 
 	switch {
 	case refresh == nil:
@@ -300,11 +285,12 @@ func (m Model) opFor(kind pkgmgr.OpKind) (pkgmgr.Op, bool) {
 	}
 
 	return pkgmgr.Op{
-		Kind:       kind,
-		Manager:    manager,
-		Package:    pkg,
-		Args:       args,
-		NeedsAdmin: needsAdmin,
+		Kind:         kind,
+		Manager:      manager,
+		Package:      pkg,
+		Args:         args,
+		NeedsAdmin:   needsAdmin,
+		UseElevation: needsAdmin,
 	}, true
 }
 

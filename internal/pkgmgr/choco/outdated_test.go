@@ -59,15 +59,8 @@ func TestUpdatesEmptyWhenNothingOutdated(t *testing.T) {
 }
 
 func TestUpgradeAllRunsExpectedCommand(t *testing.T) {
-	var gotSpec runner.Spec
-	m := &manager{
-		run: func(_ context.Context, spec runner.Spec, out io.Writer) (runner.Result, error) {
-			gotSpec = spec
-			_, _ = out.Write([]byte("upgraded\n"))
-			return runner.Result{ExitCode: 0}, nil
-		},
-		lookPath: runner.LookPath,
-	}
+	fake := &fakeElevate{}
+	m := elevatedManager(fake)
 
 	bulk, ok := any(m).(pkgmgr.BulkUpgrader)
 	if !ok {
@@ -76,7 +69,10 @@ func TestUpgradeAllRunsExpectedCommand(t *testing.T) {
 	if err := bulk.UpgradeAll(context.Background(), io.Discard); err != nil {
 		t.Fatalf("upgrade all: %v", err)
 	}
-	if gotSpec.Name != source || strings.Join(gotSpec.Args, " ") != "upgrade all -y --no-progress" {
-		t.Fatalf("unexpected spec: %+v", gotSpec)
+	if !fake.called {
+		t.Fatal("choco upgrade all must use the elevated helper")
+	}
+	if fake.req.File != chocoExe || strings.Join(fake.req.Args, " ") != "upgrade all -y --no-progress" {
+		t.Fatalf("unexpected elevated request: %+v", fake.req)
 	}
 }

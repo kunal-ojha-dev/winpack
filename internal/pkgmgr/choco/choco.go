@@ -6,23 +6,28 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"os"
+	"path/filepath"
 	"strings"
 
+	"winpack/internal/elevate"
 	"winpack/internal/pkgmgr"
 	"winpack/internal/runner"
 )
 
 type runnerFunc func(context.Context, runner.Spec, io.Writer) (runner.Result, error)
 type lookPathFunc func(string) (string, error)
+type elevateFunc func(context.Context, elevate.Request, func(string)) (int, error)
 
 type manager struct {
 	run      runnerFunc
 	lookPath lookPathFunc
+	elevate  elevateFunc
 }
 
 // New returns a Chocolatey manager.
 func New() pkgmgr.Manager {
-	return &manager{run: runner.Run, lookPath: runner.LookPath}
+	return &manager{run: runner.Run, lookPath: runner.LookPath, elevate: elevate.Run}
 }
 
 // Name implements pkgmgr.Manager.
@@ -85,36 +90,81 @@ func (m *manager) Updates(ctx context.Context) ([]pkgmgr.Package, error) {
 }
 
 // Install implements pkgmgr.Manager.
-func (*manager) Install(context.Context, pkgmgr.Package, io.Writer) error {
-	return pkgmgr.ErrNotSupported
+func (m *manager) Install(ctx context.Context, pkg pkgmgr.Package, out io.Writer) error {
+	return m.write(ctx, pkgmgr.OpInstall, pkg, out)
 }
 
 // Uninstall implements pkgmgr.Manager.
-func (*manager) Uninstall(context.Context, pkgmgr.Package, io.Writer) error {
-	return pkgmgr.ErrNotSupported
+func (m *manager) Uninstall(ctx context.Context, pkg pkgmgr.Package, out io.Writer) error {
+	return m.write(ctx, pkgmgr.OpUninstall, pkg, out)
 }
 
 // Upgrade implements pkgmgr.Manager.
-func (*manager) Upgrade(context.Context, pkgmgr.Package, io.Writer) error {
-	return pkgmgr.ErrNotSupported
+func (m *manager) Upgrade(ctx context.Context, pkg pkgmgr.Package, out io.Writer) error {
+	return m.write(ctx, pkgmgr.OpUpgrade, pkg, out)
 }
 
 // UpgradeAll implements pkgmgr.BulkUpgrader.
 func (m *manager) UpgradeAll(ctx context.Context, out io.Writer) error {
-	res, err := m.run(ctx, runner.Spec{
-		Name: source,
-		Args: []string{"upgrade", "all", "-y", "--no-progress"},
-	}, out)
-	if err != nil {
-		return fmt.Errorf("%s upgrade all: %w", source, err)
+	return m.writeArgs(ctx, pkgmgr.OpUpgrade, []string{"upgrade", "all", "-y", "--no-progress"}, out)
+}
+
+func (m *manager) write(ctx context.Context, kind pkgmgr.OpKind, pkg pkgmgr.Package, out io.Writer) error {
+	args, _ := m.ArgsFor(kind, pkg)
+	if len(args) == 0 {
+		return fmt.Errorf("%s %s: %w", source, kind, pkgmgr.ErrNotSupported)
 	}
-	if res.ExitCode != 0 {
-		return fmt.Errorf("%s upgrade all: exit code %d", source, res.ExitCode)
+	return m.writeArgs(ctx, kind, args, out)
+}
+
+// writeArgs routes every Chocolatey write through the elevated helper. The
+// helper's output is streamed line by line to out so the TUI log pane sees
+// progress while UAC is pending and after the command runs.
+func (m *manager) writeArgs(ctx context.Context, kind pkgmgr.OpKind, args []string, out io.Writer) error {
+	path, err := m.lookPath("choco")
+	if err != nil {
+		return fmt.Errorf("%s %s: %w", source, kind, err)
+	}
+
+	dir, err := os.MkdirTemp("", "winpack-choco-")
+	if err != nil {
+		return fmt.Errorf("%s %s: %w", source, kind, err)
+	}
+	defer func() { _ = os.RemoveAll(dir) }()
+
+	req := elevate.Request{
+		File:     path,
+		Args:     append([]string(nil), args...),
+		LogPath:  filepath.Join(dir, "choco.log"),
+		ExitPath: filepath.Join(dir, "choco.exit"),
+	}
+
+	runElevated := m.elevate
+	if runElevated == nil {
+		runElevated = elevate.Run
+	}
+
+	onLine := func(text string) {
+		if out == nil {
+			return
+		}
+		_, _ = fmt.Fprintln(out, runner.Sanitize(text))
+	}
+
+	code, err := runElevated(ctx, req, onLine)
+	if err != nil {
+		return fmt.Errorf("%s %s: %w", source, kind, err)
+	}
+	if code != 0 {
+		return fmt.Errorf("%s %s: exit code %d", source, kind, code)
 	}
 	return nil
 }
 
-var _ pkgmgr.BulkUpgrader = (*manager)(nil)
+var (
+	_ pkgmgr.ArgBuilder   = (*manager)(nil)
+	_ pkgmgr.BulkUpgrader = (*manager)(nil)
+)
 
 func (m *manager) output(ctx context.Context, args ...string) ([]byte, error) {
 	var out bytes.Buffer
