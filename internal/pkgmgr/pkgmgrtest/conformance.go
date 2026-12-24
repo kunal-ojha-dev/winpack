@@ -69,7 +69,7 @@ func run(t reporter, m pkgmgr.Manager) {
 	}
 
 	checkRead(t, label, name, "Installed", safeInstalled(ctx, m))
-	checkRead(t, label, name, `Search("")`, safeSearch(ctx, m, ""))
+	checkEmptySearch(t, label, name, safeSearch(ctx, m, ""))
 	checkRead(t, label, name, "Updates", safeUpdates(ctx, m))
 
 	if !cliMissing {
@@ -123,6 +123,22 @@ func checkRead(t reporter, label, name, call string, res readResult) {
 			continue
 		}
 		seen[key] = struct{}{}
+	}
+}
+
+// checkEmptySearch enforces the Search("") contract: a blank query must
+// return an empty slice or a sentinel error, never rows from a broad CLI
+// search.
+func checkEmptySearch(t reporter, label, name string, res readResult) {
+	t.Helper()
+
+	checkRead(t, label, name, `Search("")`, res)
+	if res.panicked != nil || res.err != nil {
+		return
+	}
+	if len(res.pkgs) > 0 {
+		t.Errorf("pkgmgrtest: %s: Search(\"\") returned %d rows; want an empty slice or a sentinel error",
+			label, len(res.pkgs))
 	}
 }
 

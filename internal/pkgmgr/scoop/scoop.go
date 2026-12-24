@@ -6,6 +6,7 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"strings"
 
 	"winpack/internal/pkgmgr"
 	"winpack/internal/runner"
@@ -53,8 +54,13 @@ func (m *manager) Installed(ctx context.Context) ([]pkgmgr.Package, error) {
 	return parseList(data)
 }
 
-// Search implements pkgmgr.Manager.
+// Search implements pkgmgr.Manager. A blank query returns no rows without
+// running Scoop.
 func (m *manager) Search(ctx context.Context, query string) ([]pkgmgr.Package, error) {
+	query = strings.TrimSpace(query)
+	if query == "" {
+		return nil, nil
+	}
 	data, err := m.output(ctx, "search", query)
 	if err != nil {
 		return nil, err

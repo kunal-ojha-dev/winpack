@@ -83,6 +83,31 @@ func TestStoreSearchAddsSourceFlag(t *testing.T) {
 	}
 }
 
+func TestStoreBlankSearchSkipsCLI(t *testing.T) {
+	called := false
+	deps := winget.Deps{
+		LookPath: func(string) (string, error) { return `C:\winget.exe`, nil },
+		Run: func(context.Context, runner.Spec, io.Writer) (runner.Result, error) {
+			called = true
+			return runner.Result{ExitCode: 1}, fmt.Errorf("CLI must not run for a blank query")
+		},
+	}
+	m := newManager(deps)
+
+	for _, query := range []string{"", "  \t"} {
+		pkgs, err := m.Search(context.Background(), query)
+		if err != nil {
+			t.Fatalf("Search(%q): unexpected error %v", query, err)
+		}
+		if len(pkgs) != 0 {
+			t.Fatalf("Search(%q) returned %d rows, want none", query, len(pkgs))
+		}
+	}
+	if called {
+		t.Fatal("store search ran the CLI for a blank query")
+	}
+}
+
 func TestStorePackagesAreTaggedStore(t *testing.T) {
 	m := newManager(fakeDeps(t, nil))
 	ctx := context.Background()

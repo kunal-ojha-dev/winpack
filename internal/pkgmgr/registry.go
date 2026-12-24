@@ -17,6 +17,10 @@ import (
 // that misses the deadline reports an error while the other results survive.
 const managerTimeout = 90 * time.Second
 
+// detectTimeout bounds each manager's startup probe so one hung CLI cannot
+// stall the whole detection pass.
+const detectTimeout = 15 * time.Second
+
 // Detected pairs a manager with the information gathered during detection.
 type Detected struct {
 	Manager Manager
@@ -60,21 +64,54 @@ func Available(ctx context.Context) ([]Detected, []error) {
 }
 
 func availableFrom(ctx context.Context, managers []Manager) ([]Detected, []error) {
-	var detected []Detected
-	var errs []error
+	return availableFromTimeout(ctx, managers, detectTimeout)
+}
 
-	for _, m := range managers {
-		info, err := m.Detect(ctx)
-		if err != nil {
-			if errors.Is(err, runner.ErrNotFound) {
-				continue
-			}
-			errs = append(errs, fmt.Errorf("%s: %w", m.Name(), err))
-			continue
-		}
-		detected = append(detected, Detected{Manager: m, Info: info})
+// availableFromTimeout probes every manager concurrently, bounds each probe
+// with timeout, and reports results in manager order.
+func availableFromTimeout(ctx context.Context, managers []Manager, timeout time.Duration) ([]Detected, []error) {
+	if len(managers) == 0 {
+		return nil, nil
 	}
 
+	type probeResult struct {
+		detected *Detected
+		err      error
+	}
+	results := make([]probeResult, len(managers))
+
+	group, groupCtx := errgroup.WithContext(ctx)
+	for i, manager := range managers {
+		i, manager := i, manager
+		group.Go(func() error {
+			probeCtx, cancel := context.WithTimeout(groupCtx, timeout)
+			defer cancel()
+
+			info, err := manager.Detect(probeCtx)
+			if err != nil {
+				if errors.Is(err, runner.ErrNotFound) {
+					return nil
+				}
+				results[i].err = fmt.Errorf("%s: %w", manager.Name(), err)
+				return nil
+			}
+			results[i].detected = &Detected{Manager: manager, Info: info}
+			return nil
+		})
+	}
+	// Goroutines never return an error, so Wait only synchronizes completion.
+	_ = group.Wait()
+
+	var detected []Detected
+	var errs []error
+	for _, result := range results {
+		if result.detected != nil {
+			detected = append(detected, *result.detected)
+		}
+		if result.err != nil {
+			errs = append(errs, result.err)
+		}
+	}
 	return detected, errs
 }
 

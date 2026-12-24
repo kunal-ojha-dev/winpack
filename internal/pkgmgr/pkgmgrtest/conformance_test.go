@@ -221,6 +221,18 @@ func TestBadFakeFailsConformance(t *testing.T) {
 			want: "Source",
 		},
 		{
+			name: "empty search query returns rows",
+			make: func() pkgmgr.Manager {
+				m := missing()
+				m.detectErr = nil
+				m.info.Path = `C:\choco.exe`
+				m.readErr = nil
+				m.search = []pkgmgr.Package{{Name: "Git", ID: "git", Source: "choco"}}
+				return m
+			},
+			want: `Search("") returned 1 rows`,
+		},
+		{
 			name: "duplicate keys",
 			make: func() pkgmgr.Manager {
 				m := missing()

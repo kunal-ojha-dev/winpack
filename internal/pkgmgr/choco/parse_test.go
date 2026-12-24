@@ -2,6 +2,7 @@ package choco
 
 import (
 	"context"
+	"fmt"
 	"io"
 	"os"
 	"strings"
@@ -10,7 +11,7 @@ import (
 	"winpack/internal/runner"
 )
 
-func readFixture(t *testing.T, name string) []byte {
+func readFixture(t testing.TB, name string) []byte {
 	t.Helper()
 
 	data, err := os.ReadFile(name)
@@ -94,6 +95,31 @@ func TestParseEmptyOutput(t *testing.T) {
 	}
 }
 
+func FuzzParseLimitOutput(f *testing.F) {
+	f.Add([]byte(""))
+	f.Add(readFixture(f, "testdata/list.txt"))
+	f.Add(readFixture(f, "testdata/search.txt"))
+	f.Add(readFixture(f, "testdata/outdated.txt"))
+	f.Add([]byte("7zip|24.09\r\n"))
+
+	f.Fuzz(func(t *testing.T, data []byte) {
+		if pkgs, err := parseLimitOutput(data); err == nil {
+			for _, pkg := range pkgs {
+				if pkg.Source != source {
+					t.Fatalf("parsed row has Source %q, want %q", pkg.Source, source)
+				}
+			}
+		}
+		if pkgs, err := parseOutdated(data); err == nil {
+			for _, pkg := range pkgs {
+				if pkg.Source != source {
+					t.Fatalf("parsed outdated row has Source %q, want %q", pkg.Source, source)
+				}
+			}
+		}
+	})
+}
+
 func TestInstalledRunsExpectedCommand(t *testing.T) {
 	var gotSpec runner.Spec
 	m := &manager{
@@ -133,6 +159,30 @@ func TestSearchRunsExpectedCommand(t *testing.T) {
 	}
 	if strings.Join(gotSpec.Args, " ") != "search git --limit-output" {
 		t.Fatalf("unexpected args: %q", gotSpec.Args)
+	}
+}
+
+func TestSearchBlankQuerySkipsCLI(t *testing.T) {
+	called := false
+	m := &manager{
+		run: func(context.Context, runner.Spec, io.Writer) (runner.Result, error) {
+			called = true
+			return runner.Result{ExitCode: 1}, fmt.Errorf("CLI must not run for a blank query")
+		},
+		lookPath: runner.LookPath,
+	}
+
+	for _, query := range []string{"", "   ", "\t\r\n"} {
+		pkgs, err := m.Search(context.Background(), query)
+		if err != nil {
+			t.Fatalf("Search(%q): unexpected error %v", query, err)
+		}
+		if len(pkgs) != 0 {
+			t.Fatalf("Search(%q) returned %d rows, want none", query, len(pkgs))
+		}
+	}
+	if called {
+		t.Fatal("Search ran the CLI for a blank query")
 	}
 }
 

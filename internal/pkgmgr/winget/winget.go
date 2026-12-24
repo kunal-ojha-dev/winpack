@@ -131,8 +131,13 @@ func (m *manager) Installed(ctx context.Context) ([]pkgmgr.Package, error) {
 	return pkgs, nil
 }
 
-// Search implements pkgmgr.Manager.
+// Search implements pkgmgr.Manager. A blank query returns no rows without
+// running winget.
 func (m *manager) Search(ctx context.Context, query string) ([]pkgmgr.Package, error) {
+	query = strings.TrimSpace(query)
+	if query == "" {
+		return nil, nil
+	}
 	args := []string{"search", query}
 	if m.managerFeed() != source {
 		args = append(args, "--source", m.managerFeed())

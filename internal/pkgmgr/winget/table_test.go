@@ -2,6 +2,7 @@ package winget
 
 import (
 	"context"
+	"fmt"
 	"io"
 	"os"
 	"strings"
@@ -11,7 +12,7 @@ import (
 	"winpack/internal/runner"
 )
 
-func readFixture(t *testing.T, name string) []byte {
+func readFixture(t testing.TB, name string) []byte {
 	t.Helper()
 
 	data, err := os.ReadFile(name)
@@ -147,6 +148,33 @@ func TestParseTableSkipsFooter(t *testing.T) {
 	}
 }
 
+func FuzzParseTable(f *testing.F) {
+	f.Add([]byte(""))
+	f.Add(readFixture(f, "testdata/list.txt"))
+	f.Add(readFixture(f, "testdata/search.txt"))
+	f.Add(readFixture(f, "testdata/upgrade.txt"))
+	f.Add([]byte("Name Id Version\r\n--- --- ---\r\nFoo Foo.Bar 1.0\r\n"))
+
+	columns := [][]string{
+		{"Name", "Id", "Version", "Source"},
+		{"Name", "Id", "Version", "Available", "Source"},
+	}
+	f.Fuzz(func(t *testing.T, data []byte) {
+		for _, cols := range columns {
+			pkgs, err := parseTable(data, cols)
+			if err != nil {
+				continue
+			}
+			for _, pkg := range pkgs {
+				if pkg.Key() == "" {
+					t.Fatal("parsed package has an empty Key")
+				}
+			}
+		}
+		_ = parseVersion(data)
+	})
+}
+
 func TestInstalledRunsExpectedCommand(t *testing.T) {
 	var gotSpec runner.Spec
 	m := &manager{
@@ -186,6 +214,30 @@ func TestSearchRunsExpectedCommand(t *testing.T) {
 	}
 	if strings.Join(gotSpec.Args, " ") != "search git --accept-source-agreements --disable-interactivity" {
 		t.Fatalf("unexpected args: %q", gotSpec.Args)
+	}
+}
+
+func TestSearchBlankQuerySkipsCLI(t *testing.T) {
+	called := false
+	m := &manager{
+		run: func(context.Context, runner.Spec, io.Writer) (runner.Result, error) {
+			called = true
+			return runner.Result{ExitCode: 1}, fmt.Errorf("CLI must not run for a blank query")
+		},
+		lookPath: runner.LookPath,
+	}
+
+	for _, query := range []string{"", "   ", "\t\r\n"} {
+		pkgs, err := m.Search(context.Background(), query)
+		if err != nil {
+			t.Fatalf("Search(%q): unexpected error %v", query, err)
+		}
+		if len(pkgs) != 0 {
+			t.Fatalf("Search(%q) returned %d rows, want none", query, len(pkgs))
+		}
+	}
+	if called {
+		t.Fatal("Search ran the CLI for a blank query")
 	}
 }
 
