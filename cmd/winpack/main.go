@@ -65,13 +65,15 @@ func run(args []string, stdout, stderr io.Writer) int {
 
 	p := tea.NewProgram(&m)
 	m.Attach(p)
-	_, runErr := p.Run()
+	final, runErr := p.Run()
 
 	if logger != nil {
-		_ = logger.Close()
+		if err := logger.Close(); err != nil {
+			fmt.Fprintf(stderr, "winpack: close log: %v\n", err)
+		}
 	}
 
-	settings := m.Settings()
+	settings := settingsToSave(final, &m)
 	cfg.LastTab = settings.Tab
 	cfg.SortKey = settings.SortKey
 	cfg.Filter = settings.Filter
@@ -81,8 +83,23 @@ func run(args []string, stdout, stderr io.Writer) int {
 	}
 
 	if runErr != nil {
-		fmt.Fprintf(stdout, "winpack: %v\n", runErr)
+		fmt.Fprintf(stderr, "winpack: %v\n", runErr)
 		return 1
 	}
 	return 0
+}
+
+// settingsToSave returns the preferences owned by the final model Bubble Tea
+// returned from Run. Model.Update has a value receiver, so the startup *Model
+// pointer still holds only the initial preferences after Run.
+func settingsToSave(final tea.Model, fallback *ui.Model) ui.Settings {
+	switch m := final.(type) {
+	case ui.Model:
+		return m.Settings()
+	case *ui.Model:
+		if m != nil {
+			return m.Settings()
+		}
+	}
+	return fallback.Settings()
 }
