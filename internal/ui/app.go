@@ -7,6 +7,8 @@ import (
 	"fmt"
 	"strings"
 
+	"charm.land/bubbles/v2/help"
+	"charm.land/bubbles/v2/key"
 	"charm.land/bubbles/v2/spinner"
 	"charm.land/bubbles/v2/table"
 	"charm.land/bubbles/v2/textinput"
@@ -63,7 +65,10 @@ type Model struct {
 	confirm     *pkgmgr.Op
 	summary     []BulkOutcome
 	showSummary bool
+	showHelp    bool
 
+	keys   KeyMap
+	help   help.Model
 	width  int
 	height int
 }
@@ -78,12 +83,15 @@ func New() Model {
 		search:      newSearch(),
 		filterInput: newFilter(),
 		spinner:     spinner.New(spinner.WithSpinner(spinner.Dot)),
+		keys:        DefaultKeyMap(),
+		help:        help.New(),
 		width:       80,
 		height:      24,
 	}
 	m.search.Blur()
 	m.filterInput.Blur()
 	m.table.Focus()
+	m.help.SetWidth(80)
 	return m
 }
 
@@ -180,6 +188,9 @@ func (m Model) View() tea.View {
 	} else if m.showSummary {
 		b.WriteString(m.summaryView())
 		b.WriteString("\n")
+	} else if m.showHelp {
+		b.WriteString(m.helpOverlay())
+		b.WriteString("\n")
 	} else if m.showGuidance() {
 		if m.detected {
 			b.WriteString(guidance)
@@ -220,7 +231,7 @@ func (m Model) View() tea.View {
 	}
 	b.WriteString(m.status)
 	b.WriteString("\n")
-	b.WriteString(m.help())
+	b.WriteString(m.statusHelp())
 
 	return tea.NewView(b.String())
 }
@@ -287,13 +298,20 @@ func (m Model) emptyState() string {
 	}
 }
 
-// help renders the keybindings available in the current mode.
-func (m Model) help() string {
+// statusHelp renders the contextual status-bar hints. Normal mode uses the
+// keymap's ShortHelp so the bindings never drift from the help overlay.
+func (m Model) statusHelp() string {
 	if m.confirm != nil {
 		return "y / enter run   esc cancel"
 	}
 	if m.showSummary {
 		return "enter / esc close"
+	}
+	if m.showHelp {
+		return "? / esc close"
+	}
+	if m.filterEditing {
+		return "enter apply   esc cancel"
 	}
 	if m.running {
 		if len(m.queue) > 0 {
@@ -301,13 +319,10 @@ func (m Model) help() string {
 		}
 		return "esc cancel running op   ctrl+c quit"
 	}
-	if m.tab == TabSearch {
-		if m.search.Focused() {
-			return "enter search   tab switch   esc cancel   ctrl+c quit"
-		}
-		return "up/down move   enter edit query   / filter   s sort   i install   x uninstall   u upgrade   U upgrade all   tab switch   ctrl+c quit"
+	if m.tab == TabSearch && m.search.Focused() {
+		return "enter search   tab switch   esc cancel   ctrl+c quit"
 	}
-	return "up/down move   / filter   s sort   i install   x uninstall   u upgrade   U upgrade all   tab switch   r refresh   ctrl+c quit"
+	return m.help.ShortHelpView(m.keys.ShortHelp())
 }
 
 // showGuidance reports whether the manager-detection screen should replace
@@ -379,6 +394,15 @@ func (m Model) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		return m, cmd
 	}
 
+	if m.showHelp {
+		switch msg.String() {
+		case "?", "esc", "q":
+			m.showHelp = false
+			return m, nil
+		}
+		return m, nil
+	}
+
 	switch msg.String() {
 	case "tab":
 		m.tab = m.tab.next()
@@ -411,6 +435,9 @@ func (m Model) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 
 	if m.tab == TabSearch {
 		if !m.search.Focused() {
+			if key.Matches(msg, m.keys.Help) {
+				return m.toggleHelp()
+			}
 			switch msg.String() {
 			case "enter":
 				return m, m.search.Focus()
@@ -436,6 +463,10 @@ func (m Model) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		var cmd tea.Cmd
 		m.search, cmd = m.search.Update(msg)
 		return m, cmd
+	}
+
+	if key.Matches(msg, m.keys.Help) {
+		return m.toggleHelp()
 	}
 
 	switch msg.String() {
@@ -629,6 +660,7 @@ func (m *Model) resize(width, height int) {
 	}
 
 	m.search.SetWidth(searchWidth)
+	m.help.SetWidth(w)
 	m.table.SetWidth(w)
 	m.table.SetHeight(tableHeight)
 	m.table.SetColumns(tableColumns(w))

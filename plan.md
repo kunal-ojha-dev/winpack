@@ -669,11 +669,11 @@ func TestAllWriteArgsAreNonInteractive(t *testing.T) {
 - Consumes: `bubbles/key`, `bubbles/help`.
 - Produces: `type KeyMap struct` with `Up`, `Down`, `Filter`, `Install`, `Uninstall`, `Upgrade`, `UpgradeAll`, `Cancel`, `Help`, `Quit`; `func (k KeyMap) ShortHelp()`, `FullHelp()`.
 
-- [ ] **Step 1: Write failing test:** `TestKeymapBindingsAreUnique` (no two actions share a key); `TestHelpToggle`.
-- [ ] **Step 2: Run** → FAIL.
-- [ ] **Step 3: Implement** the keymap and a `?` overlay; render `ShortHelp` in the status bar.
-- [ ] **Step 4: Run** `go test ./internal/ui` → PASS.
-- [ ] **Step 5: Commit** `feat(ui): keymap and help overlay`.
+- [x] **Step 1: Write failing test:** `TestKeymapBindingsAreUnique` (no two actions share a key); `TestHelpToggle`.
+- [x] **Step 2: Run** → FAIL.
+- [x] **Step 3: Implement** the keymap and a `?` overlay; render `ShortHelp` in the status bar.
+- [x] **Step 4: Run** `go test ./internal/ui` → PASS.
+- [x] **Step 5: Commit** `feat(ui): keymap and help overlay`.
 
 ### Task 22: Responsive layout and states
 
