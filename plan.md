@@ -685,11 +685,11 @@ func TestAllWriteArgsAreNonInteractive(t *testing.T) {
 - Consumes: `tea.WindowSizeMsg`.
 - Produces: `func (m Model) layout(w, h int) (tableH, logH int)`; `type State int` with `StateLoading`, `StateEmpty`, `StateError`, `StateReady`.
 
-- [ ] **Step 1: Write failing tests:** `TestLayoutAt80x24`, `TestLayoutAt200x50`, `TestLayoutTinyClampsToMinimum` (20×5 → no negative heights), `TestViewNeverPanicsAcrossSizes` (loop 10×5 to 300×100). Pins Review Focus #4.
-- [ ] **Step 2: Run** → FAIL.
-- [ ] **Step 3: Implement** height budgeting (status 1, help 1, log 40% capped at 12 rows, table gets the rest), and per-state rendering.
-- [ ] **Step 4: Run** `go test ./internal/ui -v` → PASS.
-- [ ] **Step 5: Commit** `feat(ui): responsive layout and explicit view states`.
+- [x] **Step 1: Write failing tests:** `TestLayoutAt80x24`, `TestLayoutAt200x50`, `TestLayoutTinyClampsToMinimum` (20×5 → no negative heights), `TestViewNeverPanicsAcrossSizes` (loop 10×5 to 300×100). Pins Review Focus #4.
+- [x] **Step 2: Run** → FAIL.
+- [x] **Step 3: Implement** height budgeting (status 1, help 1, log 40% capped at 12 rows, table gets the rest), and per-state rendering.
+- [x] **Step 4: Run** `go test ./internal/ui -v` → PASS.
+- [x] **Step 5: Commit** `feat(ui): responsive layout and explicit view states`.
 
 ### Task 23: Config and log file
 

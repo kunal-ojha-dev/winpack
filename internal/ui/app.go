@@ -266,15 +266,18 @@ func (m Model) tabBar() string {
 	return b.String()
 }
 
-// body renders the active tab's table or its empty state.
+// body renders the active tab according to its explicit view state.
 func (m Model) body() string {
-	if m.tab == TabUpdates && !m.updatesLoaded && m.loading {
-		return "checking for updates…"
-	}
-	if len(m.table.Rows()) > 0 {
+	switch m.state() {
+	case StateReady:
 		return m.table.View()
+	case StateLoading:
+		return m.loadingMessage()
+	case StateError:
+		return "Failed to load packages. Press r to retry."
+	default:
+		return m.emptyState()
 	}
-	return m.emptyState()
 }
 
 // emptyState always names the next action.
@@ -643,20 +646,13 @@ func (m *Model) resize(width, height int) {
 		w = 1
 	}
 
-	logHeight := 1
-	if height >= 16 {
-		logHeight = 4
-	}
+	tableHeight, logHeight := m.layout(w, height)
 	m.log.SetWidth(w)
 	m.log.SetHeight(logHeight)
 
 	searchWidth := w - 3
 	if searchWidth < 1 {
 		searchWidth = 1
-	}
-	tableHeight := height - 8
-	if tableHeight < 1 {
-		tableHeight = 1
 	}
 
 	m.search.SetWidth(searchWidth)
