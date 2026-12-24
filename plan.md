@@ -552,11 +552,11 @@ func TestAllWriteArgsAreNonInteractive(t *testing.T) {
 - Consumes: `pkgmgr.ErrNeedsElevation`, `Op.NeedsAdmin`.
 - Produces: status banner text and a "press `e` to elevate" affordance that is a no-op placeholder until Task 19.
 
-- [ ] **Step 1: Write failing tests:** `TestAdminOpShowsElevationBanner`; `TestAdminOpDoesNotStartUntilPhase5` (asserts no runner call); `TestNonAdminOpUnaffected`.
-- [ ] **Step 2: Run** → FAIL.
-- [ ] **Step 3: Implement** the gate: if `op.NeedsAdmin`, set status "requires administrator (elevation arrives in Phase 5)" and skip execution.
-- [ ] **Step 4: Run** `go test ./...` → PASS.
-- [ ] **Step 5: Commit** `feat(ui): explicit needs-elevation state for chocolatey writes`.
+- [x] **Step 1: Write failing tests:** `TestAdminOpShowsElevationBanner`; `TestAdminOpDoesNotStartUntilPhase5` (asserts no runner call); `TestNonAdminOpUnaffected`.
+- [x] **Step 2: Run** → FAIL.
+- [x] **Step 3: Implement** the gate: if `op.NeedsAdmin`, set status "requires administrator (elevation arrives in Phase 5)" and skip execution.
+- [x] **Step 4: Run** `go test ./...` → PASS.
+- [x] **Step 5: Commit** `feat(ui): explicit needs-elevation state for chocolatey writes`.
 
 ---
 
