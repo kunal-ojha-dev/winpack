@@ -56,8 +56,12 @@ Print the version with:
 | Scoop | Installed, Search, Updates | Install, Uninstall, Upgrade, Upgrade all | Never elevated |
 | Microsoft Store (`store`, via `winget --source msstore`) | Installed, Search, Updates | Install, Uninstall, Upgrade, Upgrade all | Per-user, never elevated |
 
-All subprocesses run with argument vectors, never shell strings, and every
-manager command carries its non-interactive flags so nothing waits on stdin.
+All subprocesses run with argument vectors, never shell strings. Every manager
+command passes the CLI's non-interactive flags where they exist (winget,
+Chocolatey) and always supplies explicit arguments, so nothing waits on stdin.
+Scoop's `list`, `search`, `status`, `install`, `uninstall`, and `update`
+commands do not define non-interactive flags and run non-interactively with the
+given package arguments.
 
 ## Keybindings
 
@@ -93,9 +97,10 @@ administrator rights up front.
 - **Chocolatey** writes require administrator rights. For each choco install,
   uninstall, upgrade, or upgrade-all, winpack generates a temporary
   PowerShell helper, launches it through
-  `Start-Process -Verb RunAs -Wait` (which shows the Windows UAC prompt), and
-  tails its UTF-8 log file into the log pane. If UAC is declined, the operation
-  ends with status `elevation cancelled` and no queued operation is lost.
+  `Start-Process -Verb RunAs` (which shows the Windows UAC prompt), and tails
+  its UTF-8 log file into the log pane. Cancelling stops the elevated child
+  process tree. If UAC is declined, the operation ends with status
+  `elevation cancelled` and no queued operation is lost.
 - The confirmation overlay warns when accepting will trigger a UAC prompt.
 
 ## Layout
@@ -108,7 +113,7 @@ winpack/
   internal/pkgmgr/<mgr>/  winget, choco, scoop, store integrations + fixtures
   internal/pkgmgr/pkgmgrtest/  conformance suite every manager passes
   internal/runner/        exec, streaming, cancellation, ANSI/CR sanitizing
-  internal/elevate/       UAC helper generation and log tailing
+  internal/elevate/       UAC helper/launcher generation, cancellation, log tailing
   internal/config/        JSON config load/save
   docs/                   architecture and contributor guides
 ```

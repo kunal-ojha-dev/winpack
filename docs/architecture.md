@@ -9,7 +9,9 @@ management.
 - One unified view over winget, Chocolatey, Scoop, and winget's msstore feed.
 - Windows-only: no cross-platform build tags or fallbacks.
 - No shell strings: every subprocess is `exec.Command` with a `[]string` argv.
-- No interactive subprocesses: every command carries non-interactive flags.
+- No interactive subprocesses: manager commands pass their non-interactive
+  flags where the CLI offers them and always supply explicit arguments, never
+  waiting on stdin.
 - The UI never blocks: all I/O, exec, and file access runs in `tea.Cmd`
   goroutines that report back through messages.
 - Every blocking function takes `context.Context` first and honours
@@ -55,8 +57,9 @@ Every integration implements `pkgmgr.Manager`:
 `Package.Key()` is `Source + "/" + ID`, making rows unique across managers.
 Parsers are pure functions over `[]byte` and live beside fixture files under
 `testdata/`. Every manager passes `pkgmgrtest.Run`, which checks naming,
-detection, sentinel errors, source tagging, unique keys, and missing-CLI write
-behavior. See [adding-a-manager.md](adding-a-manager.md).
+detection, sentinel errors, the blank-query `Search("")` contract, source
+tagging, unique keys, and missing-CLI write behavior. See
+[adding-a-manager.md](adding-a-manager.md).
 
 `cmd/winpack/main.go` registers the four constructors via `pkgmgr.Register`;
 `pkgmgr.All()` returns them in registration order, skipping nil constructors
@@ -64,8 +67,9 @@ and duplicate names.
 
 ## State and message flow
 
-1. Startup runs `pkgmgr.Available`, probing each manager's `Detect` in a
-   `tea.Cmd`, and emits `ManagersMsg`.
+1. Startup runs `pkgmgr.Available`, probing every manager's `Detect`
+   concurrently (15 s per-manager timeout) in a `tea.Cmd`, and emits
+   `ManagersMsg`.
 2. Tab data loads through `pkgmgr.InstalledAll`, `SearchAll`, and `UpdatesAll`.
    Each manager runs concurrently via `errgroup.WithContext` with its own 90 s
    timeout; failures become per-manager errors while healthy results survive.
@@ -101,16 +105,25 @@ recorded in a summary overlay without stopping the remaining managers.
 Scoop must not run elevated. Chocolatey writes require administrator rights.
 Because the TUI always runs non-elevated:
 
-1. On accepting a choco write, the manager creates a temp directory with a
-   helper `.ps1`, launcher `.ps1`, log file, and exit-code file.
-2. The launcher runs the helper with `Start-Process -Verb RunAs -Wait`, which
-   raises the UAC prompt. The helper sets UTF-8 output, runs the choco command
-   with its non-interactive flags, writes its exit code, and exits.
+1. On accepting a choco write, the manager creates a temp directory containing
+   a runner `.ps1` (runs the choco command with its non-interactive flags,
+   redirects all streams to the log file, and writes its exit code), an elevated
+   helper `.ps1`, a non-elevated launcher `.ps1`, and marker files for
+   started/error/cancel/done.
+2. The launcher starts the elevated helper through
+   `Start-Process -Verb RunAs -PassThru`, which raises the UAC prompt, records
+   whether the helper started or why it failed, and waits. The helper spawns the
+   runner and watches the cancel marker; on cancellation it terminates the
+   runner's process tree before writing the done marker.
 3. The tailer polls the log file, strips BOM/CR, and emits sanitized lines to
    the UI.
-4. A missing exit file is reported as `elevate.ErrElevationCancelled` (the user
-   declined UAC), regardless of the launcher's own exit status. The UI maps
-   that to status `elevation cancelled`.
+4. Cancelling the operation writes the cancel marker and waits a short grace
+   period for the elevated helper to stop the child tree, then kills and reaps
+   the non-elevated launcher.
+5. When the launcher exits without an exit-code file, a launcher error marker is
+   reported with its message. A missing exit file with no launcher error after
+   the helper started maps to `elevate.ErrElevationCancelled` (the user declined
+   UAC); the UI shows status `elevation cancelled`.
 
 ## Persistence and logging
 

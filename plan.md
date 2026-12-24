@@ -453,7 +453,7 @@ func TestRunCancelStopsProcess(t *testing.T) {
 - [x] **Step 1: Write failing tests:** `TestInstalledMsgPopulatesTable`; `TestSearchRequiresQuery` (empty query shows hint, no command); `TestNoManagersShowsGuidance` (renders install instructions, pins Review Focus #1 at the UI); `TestParserErrorKeepsPreviousRows` (error banner plus old rows); `TestTabSwitchPreservesFilter`.
 - [x] **Step 2: Run** → FAIL.
 - [x] **Step 3: Implement** the table with columns Name, Version, Latest, Source; `textinput` for the query; `spinner` while loading; error banner row.
-- [x] **Step 4: Verify manually** against real winget, choco, and scoop installs.
+- [ ] **Step 4: Verify manually** against real winget, choco, and scoop installs. (Pending human check: Chocolatey is not installed on the build machine and the harness cannot drive the interactive TUI.)
 - [x] **Step 5: Run** `go test -race ./...` → PASS, then commit `feat(ui): installed and search tabs with per-manager fan-out`.
 
 ---
@@ -539,7 +539,7 @@ func TestAllWriteArgsAreNonInteractive(t *testing.T) {
 - [x] **Step 1: Write failing tests** using a fake `runner` function injected into the manager (`runFunc func(ctx, Spec, io.Writer) (Result, error)`): assert exact `Spec` for each op and that a non-zero exit propagates as a wrapped error.
 - [x] **Step 2: Run** → FAIL.
 - [x] **Step 3: Implement** the methods and the UI keys; after `OpDoneMsg` with no error, re-run `loadInstalledCmd`.
-- [x] **Step 4: Verify manually** install and remove a small package (for example `scoop install jq` then `scoop uninstall jq`).
+- [ ] **Step 4: Verify manually** install and remove a small package (for example `scoop install jq` then `scoop uninstall jq`). (Pending human check in the interactive TUI; the real-CLI Scoop integration test covers the manager write path.)
 - [x] **Step 5: Commit** `feat: install, uninstall, and upgrade for winget and scoop`.
 
 ### Task 15: Needs-elevation state
@@ -593,7 +593,7 @@ func TestAllWriteArgsAreNonInteractive(t *testing.T) {
 - [x] **Step 1: Write failing tests:** `TestUpdatesTabMarksOutdatedRows`; `TestBulkUpgradeContinuesAfterFailure` (two fake managers, first fails, second still runs); `TestBulkUpgradeSummarizesResults`.
 - [x] **Step 2: Run** → FAIL.
 - [x] **Step 3: Implement** the tab, `u`, `U`, and a summary overlay listing per-manager outcome.
-- [x] **Step 4: Verify manually** with at least one genuinely outdated package per manager.
+- [ ] **Step 4: Verify manually** with at least one genuinely outdated package per manager. (Pending human check: winget and Scoop were verified, Chocolatey is not installed on the build machine.)
 - [x] **Step 5: Commit** `feat(ui): updates tab and resilient bulk upgrade`.
 
 ---
@@ -725,7 +725,7 @@ func TestAllWriteArgsAreNonInteractive(t *testing.T) {
 
 - [x] **Step 1: Write failing test** `TestFakesPassConformance` and `TestBadFakeFailsConformance` (a deliberately broken fake must fail each assertion).
 - [x] **Step 2: Run** → FAIL.
-- [x] **Step 3: Implement** the suite and the guide; the guide's checklist is: implement the interface, add fixtures, register in `All()`, run conformance plus integration tests.
+- [x] **Step 3: Implement** the suite and the guide; the guide's checklist is: implement the interface, add fixtures, register with `pkgmgr.Register` in `cmd/winpack/main.go` (so it appears in `pkgmgr.All()`), and run conformance plus integration tests.
 - [x] **Step 4: Run** `go test ./internal/pkgmgr/pkgmgrtest -v` → PASS.
 - [x] **Step 5: Commit** `feat(pkgmgr): conformance suite and manager authoring guide`.
 
@@ -742,7 +742,7 @@ func TestAllWriteArgsAreNonInteractive(t *testing.T) {
 - [x] **Step 1: Write failing tests:** `TestStoreSearchAddsSourceFlag`; `TestStorePackagesAreTaggedStore`; `TestStorePassesConformance`.
 - [x] **Step 2: Run** → FAIL.
 - [x] **Step 3: Implement** by reusing `winget` internals behind a `source` field.
-- [x] **Step 4: Run** `go test -race ./...` → PASS and confirm `All()` now returns four managers.
+- [x] **Step 4: Run** `go test -race ./...` → PASS and confirm `All()` now returns four managers once `main` registers them.
 - [x] **Step 5: Commit** `feat(store): add Microsoft Store manager as reuse proof`.
 
 ### Task 26: Parallel state loading
