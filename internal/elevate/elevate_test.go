@@ -64,6 +64,7 @@ func TestLauncherUsesRunAsAndRecordsFailures(t *testing.T) {
 		`C:\Temp\with space\helper.ps1`,
 		`C:\Temp\started.txt`,
 		`C:\Temp\launcher-error.txt`,
+		`C:\Temp\declined.txt`,
 	)
 	for _, want := range []string{
 		"Start-Process",
@@ -75,6 +76,11 @@ func TestLauncherUsesRunAsAndRecordsFailures(t *testing.T) {
 		"WaitForExit",
 		`Set-Content -LiteralPath 'C:\Temp\started.txt'`,
 		`Set-Content -LiteralPath 'C:\Temp\launcher-error.txt'`,
+		`Set-Content -LiteralPath 'C:\Temp\declined.txt'`,
+		"NativeErrorCode",
+		"1223",
+		"HResult",
+		"-2147023673",
 		"catch",
 		"exit 2",
 	} {
@@ -178,9 +184,32 @@ func TestMissingExitFileMeansCancelled(t *testing.T) {
 	}
 	req := Request{ExitPath: filepath.Join(dir, "exit.txt")}
 
-	code, err := finishRun(req, errors.New("exit status 1"), filepath.Join(dir, errorFile), startedPath)
+	code, err := finishRun(req, errors.New("exit status 1"),
+		filepath.Join(dir, errorFile), filepath.Join(dir, declinedFile), startedPath)
 	if !errors.Is(err, ErrElevationCancelled) {
 		t.Fatalf("want ErrElevationCancelled, got %v", err)
+	}
+	if code != -1 {
+		t.Fatalf("want code -1, got %d", code)
+	}
+}
+
+func TestUACDeclineMarkerMapsToCancelled(t *testing.T) {
+	dir := t.TempDir()
+	declinedPath := filepath.Join(dir, declinedFile)
+	if err := os.WriteFile(declinedPath, []byte("uac-declined\r\n"), 0o600); err != nil {
+		t.Fatalf("write declined marker: %v", err)
+	}
+
+	code, err := finishRun(
+		Request{ExitPath: filepath.Join(dir, "exit.txt")},
+		errors.New("exit status 2"),
+		filepath.Join(dir, errorFile),
+		declinedPath,
+		filepath.Join(dir, startedFile),
+	)
+	if !errors.Is(err, ErrElevationCancelled) {
+		t.Fatalf("UAC decline must map to ErrElevationCancelled, got %v", err)
 	}
 	if code != -1 {
 		t.Fatalf("want code -1, got %d", code)
@@ -198,6 +227,7 @@ func TestLauncherFailureIsNotReportedAsCancelled(t *testing.T) {
 		Request{ExitPath: filepath.Join(dir, "exit.txt")},
 		errors.New("exit status 2"),
 		errorPath,
+		filepath.Join(dir, declinedFile),
 		filepath.Join(dir, startedFile),
 	)
 	if code != -1 {
@@ -217,6 +247,7 @@ func TestLauncherExitBeforeHelperIsNotCancelled(t *testing.T) {
 		Request{ExitPath: filepath.Join(dir, "exit.txt")},
 		errors.New("exit status 1"),
 		filepath.Join(dir, errorFile),
+		filepath.Join(dir, declinedFile),
 		filepath.Join(dir, startedFile),
 	)
 	if code != -1 {
@@ -236,7 +267,7 @@ func TestFinishRunReadsExitCode(t *testing.T) {
 		t.Fatalf("write exit file: %v", err)
 	}
 
-	code, err := finishRun(Request{ExitPath: path}, nil, "", "")
+	code, err := finishRun(Request{ExitPath: path}, nil, "", "", "")
 	if err != nil {
 		t.Fatalf("finishRun: %v", err)
 	}

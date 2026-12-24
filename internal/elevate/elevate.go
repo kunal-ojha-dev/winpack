@@ -36,6 +36,7 @@ const (
 	launcherFile = "launch.ps1"
 	startedFile  = "started.txt"
 	errorFile    = "launcher-error.txt"
+	declinedFile = "uac-declined.txt"
 	cancelFile   = "cancel.txt"
 	doneFile     = "done.txt"
 )
@@ -124,6 +125,7 @@ func run(ctx context.Context, req Request, onLine func(string), cfg runConfig) (
 	launcherPath := filepath.Join(dir, launcherFile)
 	startedPath := filepath.Join(dir, startedFile)
 	errorPath := filepath.Join(dir, errorFile)
+	declinedPath := filepath.Join(dir, declinedFile)
 	cancelPath := filepath.Join(dir, cancelFile)
 	donePath := filepath.Join(dir, doneFile)
 
@@ -133,7 +135,7 @@ func run(ctx context.Context, req Request, onLine func(string), cfg runConfig) (
 	if err := os.WriteFile(helperPath, []byte(helperScript(runnerPath, donePath, cancelPath)), 0o600); err != nil {
 		return -1, fmt.Errorf("elevate: write helper script: %w", err)
 	}
-	if err := os.WriteFile(launcherPath, []byte(launcherScript(helperPath, startedPath, errorPath)), 0o600); err != nil {
+	if err := os.WriteFile(launcherPath, []byte(launcherScript(helperPath, startedPath, errorPath, declinedPath)), 0o600); err != nil {
 		return -1, fmt.Errorf("elevate: write launcher script: %w", err)
 	}
 
@@ -166,7 +168,7 @@ func run(ctx context.Context, req Request, onLine func(string), cfg runConfig) (
 				return -1, fmt.Errorf("elevate: read log: %w", err)
 			}
 			tail.flush()
-			return finishRun(req, waitErr, errorPath, startedPath)
+			return finishRun(req, waitErr, errorPath, declinedPath, startedPath)
 
 		case <-ticker.C:
 			if err := tail.poll(); err != nil {
@@ -184,7 +186,10 @@ func run(ctx context.Context, req Request, onLine func(string), cfg runConfig) (
 // stopProcess asks the elevated helper to cancel its child tree by writing the
 // cancel marker, waits grace for the launcher to exit, then kills the
 // non-elevated launcher and waits for it to be reaped before returning so
-// callers can safely remove temporary files.
+// callers can safely remove temporary files. If the elevated helper ignores
+// the marker past the grace period, the non-elevated side cannot kill it
+// directly; it may keep running after the launcher is killed and temp
+// cleanup, so cancellation is best-effort for a stalled helper.
 func stopProcess(proc process, waitCh <-chan error, cancelPath string, grace time.Duration) {
 	_ = os.WriteFile(cancelPath, []byte("cancel\n"), 0o600)
 
@@ -208,11 +213,12 @@ func stopProcess(proc process, waitCh <-chan error, cancelPath string, grace tim
 	}
 }
 
-// finishRun reads the exit code written by the runner script. A missing exit
-// file with a launcher error path reports the launcher's message instead of
-// pretending the user cancelled elevation; a missing exit file after the
-// launcher started the helper falls back to ErrElevationCancelled.
-func finishRun(req Request, waitErr error, errorPath, startedPath string) (int, error) {
+// finishRun reads the exit code written by the runner script. A UAC decline
+// marker maps to ErrElevationCancelled. Otherwise a missing exit file with a
+// launcher error path reports the launcher's message instead of pretending the
+// user cancelled elevation; a missing exit file after the launcher started the
+// helper also falls back to ErrElevationCancelled.
+func finishRun(req Request, waitErr error, errorPath, declinedPath, startedPath string) (int, error) {
 	data, err := os.ReadFile(req.ExitPath)
 	if err == nil {
 		code, parseErr := strconv.Atoi(strings.TrimSpace(string(data)))
@@ -225,6 +231,9 @@ func finishRun(req Request, waitErr error, errorPath, startedPath string) (int, 
 		return -1, fmt.Errorf("elevate: read exit file: %w", err)
 	}
 
+	if readTrimmed(declinedPath) != "" {
+		return -1, ErrElevationCancelled
+	}
 	if msg := readTrimmed(errorPath); msg != "" {
 		return -1, fmt.Errorf("elevate: launcher failed: %s", msg)
 	}

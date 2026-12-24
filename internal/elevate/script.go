@@ -40,9 +40,10 @@ func scriptArgumentList(scriptPath string) string {
 
 // launcherScript builds the small PowerShell launcher that triggers the UAC
 // prompt, records that the elevated helper started, and waits for it to exit.
-// start failures are written to errorPath so the parent can distinguish a UAC
-// decline from a launcher error.
-func launcherScript(helperPath, startedPath, errorPath string) string {
+// A UAC decline is recorded in declinedPath (ERROR_CANCELLED, Win32 1223) so
+// the parent can map it to ErrElevationCancelled; other start failures are
+// written to errorPath with their message.
+func launcherScript(helperPath, startedPath, errorPath, declinedPath string) string {
 	args := scriptArgumentList(helperPath)
 
 	var b strings.Builder
@@ -52,9 +53,19 @@ func launcherScript(helperPath, startedPath, errorPath string) string {
 	b.WriteString(psQuote(args))
 	b.WriteString(" -Verb RunAs -WindowStyle Hidden -PassThru\n")
 	b.WriteString("} catch {\n")
+	b.WriteString("  $ex = $_.Exception\n")
+	b.WriteString("  $native = 0\n")
+	b.WriteString("  if ($ex.NativeErrorCode) { $native = $ex.NativeErrorCode }\n")
+	b.WriteString("  elseif ($ex.InnerException -and $ex.InnerException.NativeErrorCode) { $native = $ex.InnerException.NativeErrorCode }\n")
+	b.WriteString("  if ($native -eq 1223 -or $ex.HResult -eq -2147023673) {\n")
+	b.WriteString("    Set-Content -LiteralPath ")
+	b.WriteString(psQuote(declinedPath))
+	b.WriteString(" -Value 'uac-declined' -Encoding ASCII\n")
+	b.WriteString("    exit 2\n")
+	b.WriteString("  }\n")
 	b.WriteString("  Set-Content -LiteralPath ")
 	b.WriteString(psQuote(errorPath))
-	b.WriteString(" -Value $_.Exception.Message -Encoding UTF8\n")
+	b.WriteString(" -Value $ex.Message -Encoding UTF8\n")
 	b.WriteString("  exit 2\n")
 	b.WriteString("}\n")
 	b.WriteString("Set-Content -LiteralPath ")

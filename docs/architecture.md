@@ -120,10 +120,17 @@ Because the TUI always runs non-elevated:
 4. Cancelling the operation writes the cancel marker and waits a short grace
    period for the elevated helper to stop the child tree, then kills and reaps
    the non-elevated launcher.
-5. When the launcher exits without an exit-code file, a launcher error marker is
-   reported with its message. A missing exit file with no launcher error after
-   the helper started maps to `elevate.ErrElevationCancelled` (the user declined
-   UAC); the UI shows status `elevation cancelled`.
+5. The launcher records a UAC decline (`ERROR_CANCELLED`, Win32 1223 /
+   `0x800704C7`) in a dedicated marker, which maps to
+   `elevate.ErrElevationCancelled` and shows status `elevation cancelled`. Other
+   launcher start failures are reported with their message. A missing exit file
+   with no launcher failure after the helper started also falls back to
+   `ErrElevationCancelled`.
+
+Because the TUI is not elevated, it cannot kill an elevated helper directly.
+Cancellation is cooperative: if a stalled helper ignores the cancel marker past
+the grace period, the non-elevated launcher is killed and reaped, but that
+helper may keep running after temporary-file cleanup.
 
 ## Persistence and logging
 
