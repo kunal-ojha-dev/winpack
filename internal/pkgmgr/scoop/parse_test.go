@@ -2,15 +2,17 @@ package scoop
 
 import (
 	"context"
+	"fmt"
 	"io"
 	"os"
 	"strings"
 	"testing"
 
+	"winpack/internal/pkgmgr"
 	"winpack/internal/runner"
 )
 
-func readFixture(t *testing.T, name string) []byte {
+func readFixture(t testing.TB, name string) []byte {
 	t.Helper()
 
 	data, err := os.ReadFile(name)
@@ -121,20 +123,99 @@ func TestParseMalformedReturnsError(t *testing.T) {
 }
 
 func TestParseEmptyOutput(t *testing.T) {
-	list, err := parseList(nil)
-	if err != nil || len(list) != 0 {
-		t.Fatalf("parseList(nil) = %v, %v", list, err)
+	for _, data := range [][]byte{nil, []byte(""), []byte(" \r\n\t\n")} {
+		list, err := parseList(data)
+		if err != nil || len(list) != 0 {
+			t.Fatalf("parseList(%q) = %v, %v", data, list, err)
+		}
+
+		search, err := parseSearch(data)
+		if err != nil || len(search) != 0 {
+			t.Fatalf("parseSearch(%q) = %v, %v", data, search, err)
+		}
+
+		status, err := parseStatus(data)
+		if err != nil || len(status) != 0 {
+			t.Fatalf("parseStatus(%q) = %v, %v", data, status, err)
+		}
+	}
+}
+
+func TestParseUnrecognizedOutputReturnsError(t *testing.T) {
+	cases := []struct {
+		name  string
+		parse func([]byte) ([]pkgmgr.Package, error)
+		data  string
+	}{
+		{
+			name:  "localized list header",
+			parse: parseList,
+			data:  "Nom Version Source Mis à jour Info\r\n---- ------- ------ ------------ ----\r\n",
+		},
+		{
+			name:  "localized search header",
+			parse: parseSearch,
+			data:  "Nom Version Source Binaires\r\n---- ------- ------ --------\r\n",
+		},
+		{
+			name:  "localized status header",
+			parse: parseStatus,
+			data:  "Nom Version installée Version disponible Dépendances Info\r\n",
+		},
+		{
+			name:  "warning without table",
+			parse: parseSearch,
+			data:  "WARN  No matches found.\r\n",
+		},
+		{
+			name:  "unexpected plain text",
+			parse: parseList,
+			data:  "something went wrong\r\n",
+		},
 	}
 
-	search, err := parseSearch(nil)
-	if err != nil || len(search) != 0 {
-		t.Fatalf("parseSearch(nil) = %v, %v", search, err)
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			pkgs, err := tc.parse([]byte(tc.data))
+			if err == nil {
+				t.Fatalf("want error for unrecognized output, got rows %+v", pkgs)
+			}
+			if !strings.Contains(err.Error(), "table header not found") {
+				t.Fatalf("error should describe the missing table header, got %v", err)
+			}
+			if !strings.Contains(err.Error(), "expected columns") {
+				t.Fatalf("error should list the expected columns, got %v", err)
+			}
+		})
 	}
+}
 
-	status, err := parseStatus(nil)
-	if err != nil || len(status) != 0 {
-		t.Fatalf("parseStatus(nil) = %v, %v", status, err)
-	}
+func FuzzParseTable(f *testing.F) {
+	f.Add([]byte(""))
+	f.Add(readFixture(f, "testdata/list.txt"))
+	f.Add(readFixture(f, "testdata/search.txt"))
+	f.Add(readFixture(f, "testdata/status.txt"))
+	f.Add([]byte("Name Version Source\r\n---- ------- ------\r\n7zip 24.09 main\r\n"))
+
+	f.Fuzz(func(t *testing.T, data []byte) {
+		check := func(pkgs []pkgmgr.Package, err error) {
+			if err != nil {
+				return
+			}
+			for _, pkg := range pkgs {
+				if pkg.Source != source {
+					t.Fatalf("parsed row has Source %q, want %q", pkg.Source, source)
+				}
+			}
+		}
+
+		list, err := parseList(data)
+		check(list, err)
+		search, err := parseSearch(data)
+		check(search, err)
+		status, err := parseStatus(data)
+		check(status, err)
+	})
 }
 
 func TestInstalledRunsExpectedCommand(t *testing.T) {
@@ -176,6 +257,30 @@ func TestSearchRunsExpectedCommand(t *testing.T) {
 	}
 	if strings.Join(gotSpec.Args, " ") != "search git" {
 		t.Fatalf("unexpected args: %q", gotSpec.Args)
+	}
+}
+
+func TestSearchBlankQuerySkipsCLI(t *testing.T) {
+	called := false
+	m := &manager{
+		run: func(context.Context, runner.Spec, io.Writer) (runner.Result, error) {
+			called = true
+			return runner.Result{ExitCode: 1}, fmt.Errorf("CLI must not run for a blank query")
+		},
+		lookPath: runner.LookPath,
+	}
+
+	for _, query := range []string{"", "   ", "\t\r\n"} {
+		pkgs, err := m.Search(context.Background(), query)
+		if err != nil {
+			t.Fatalf("Search(%q): unexpected error %v", query, err)
+		}
+		if len(pkgs) != 0 {
+			t.Fatalf("Search(%q) returned %d rows, want none", query, len(pkgs))
+		}
+	}
+	if called {
+		t.Fatal("Search ran the CLI for a blank query")
 	}
 }
 

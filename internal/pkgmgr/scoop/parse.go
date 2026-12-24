@@ -111,7 +111,11 @@ func parseTable(data []byte, spec tableSpec) ([]pkgmgr.Package, error) {
 		}
 	}
 	if headerAt < 0 || starts == nil {
-		return nil, nil
+		if strings.TrimSpace(string(data)) == "" {
+			return nil, nil
+		}
+		return nil, fmt.Errorf("scoop: table header not found; expected columns: %s",
+			strings.Join(spec.columns, ", "))
 	}
 
 	var pkgs []pkgmgr.Package
