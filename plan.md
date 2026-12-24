@@ -723,11 +723,11 @@ func TestAllWriteArgsAreNonInteractive(t *testing.T) {
 - Consumes: `pkgmgr.Manager`.
 - Produces: `func Run(t *testing.T, m pkgmgr.Manager)` asserting name non-empty, `Detect` populates `Path`, `Search("")` returns a sentinel error or empty slice (never panics), every returned `Package.Source` equals `m.Name()`, `Key()` values are unique within a result set, and write methods return `ErrNeedsElevation` or a wrapped runner error (never panic) when the CLI is missing.
 
-- [ ] **Step 1: Write failing test** `TestFakesPassConformance` and `TestBadFakeFailsConformance` (a deliberately broken fake must fail each assertion).
-- [ ] **Step 2: Run** → FAIL.
-- [ ] **Step 3: Implement** the suite and the guide; the guide's checklist is: implement the interface, add fixtures, register in `All()`, run conformance plus integration tests.
-- [ ] **Step 4: Run** `go test ./internal/pkgmgr/pkgmgrtest -v` → PASS.
-- [ ] **Step 5: Commit** `feat(pkgmgr): conformance suite and manager authoring guide`.
+- [x] **Step 1: Write failing test** `TestFakesPassConformance` and `TestBadFakeFailsConformance` (a deliberately broken fake must fail each assertion).
+- [x] **Step 2: Run** → FAIL.
+- [x] **Step 3: Implement** the suite and the guide; the guide's checklist is: implement the interface, add fixtures, register in `All()`, run conformance plus integration tests.
+- [x] **Step 4: Run** `go test ./internal/pkgmgr/pkgmgrtest -v` → PASS.
+- [x] **Step 5: Commit** `feat(pkgmgr): conformance suite and manager authoring guide`.
 
 ### Task 25: Store manager as proof
 
