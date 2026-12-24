@@ -88,7 +88,9 @@ func runOp(ctx context.Context, op pkgmgr.Op, out io.Writer) error {
 	}
 }
 
-// applyOpDone records the result and starts the next queued operation.
+// applyOpDone records the result, refreshes installed packages, and starts
+// the next queued operation. Refreshing even after a cancellation matters:
+// a half-finished write can still change what is installed.
 func (m *Model) applyOpDone(msg OpDoneMsg) tea.Cmd {
 	m.running = false
 	m.cancel = nil
@@ -105,5 +107,99 @@ func (m *Model) applyOpDone(msg OpDoneMsg) tea.Cmd {
 		m.status = msg.Op.Kind.String() + " failed"
 	}
 
-	return m.startNext()
+	var refresh tea.Cmd
+	if len(m.managers) > 0 {
+		refresh = m.startInstalled()
+	}
+	next := m.startNext()
+
+	switch {
+	case refresh == nil:
+		return next
+	case next == nil:
+		return refresh
+	default:
+		return tea.Batch(refresh, next)
+	}
+}
+
+// handleOpKey turns i, x, or u into a confirmation overlay for the selected
+// package.
+func (m Model) handleOpKey(key string) (tea.Model, tea.Cmd) {
+	var kind pkgmgr.OpKind
+	switch key {
+	case "i":
+		if m.tab == TabUpdates {
+			m.status = "install is available from Installed or Search"
+			return m, nil
+		}
+		kind = pkgmgr.OpInstall
+	case "x":
+		kind = pkgmgr.OpUninstall
+	case "u":
+		kind = pkgmgr.OpUpgrade
+	default:
+		return m, nil
+	}
+
+	pkg, ok := m.selected()
+	if !ok {
+		m.status = "select a package first"
+		return m, nil
+	}
+	if kind != pkgmgr.OpInstall && !pkg.Installed {
+		m.status = "select an installed package"
+		return m, nil
+	}
+
+	op, ok := m.opFor(kind)
+	if !ok {
+		m.status = "no manager can run " + kind.String() + " for " + pkg.Name
+		return m, nil
+	}
+
+	m.openConfirm(op)
+	return m, nil
+}
+
+// opFor builds the operation for the selected package using its manager's
+// argument builder.
+func (m Model) opFor(kind pkgmgr.OpKind) (pkgmgr.Op, bool) {
+	pkg, ok := m.selected()
+	if !ok {
+		return pkgmgr.Op{}, false
+	}
+
+	manager := m.managerFor(pkg.Source)
+	if manager == nil {
+		return pkgmgr.Op{}, false
+	}
+
+	builder, ok := manager.(pkgmgr.ArgBuilder)
+	if !ok {
+		return pkgmgr.Op{}, false
+	}
+
+	args, needsAdmin := builder.ArgsFor(kind, pkg)
+	if len(args) == 0 {
+		return pkgmgr.Op{}, false
+	}
+
+	return pkgmgr.Op{
+		Kind:       kind,
+		Manager:    manager,
+		Package:    pkg,
+		Args:       args,
+		NeedsAdmin: needsAdmin,
+	}, true
+}
+
+// managerFor finds the detected manager that owns source.
+func (m Model) managerFor(source string) pkgmgr.Manager {
+	for _, manager := range m.managers {
+		if manager.Name() == source {
+			return manager
+		}
+	}
+	return nil
 }

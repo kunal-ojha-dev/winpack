@@ -536,11 +536,11 @@ func TestAllWriteArgsAreNonInteractive(t *testing.T) {
 - Consumes: `runner.Run`, `ArgsFor`.
 - Produces: `Install`, `Uninstall`, `Upgrade` methods on both managers; `UpgradeAll` on both (`scoop update *`, `winget upgrade --all`).
 
-- [ ] **Step 1: Write failing tests** using a fake `runner` function injected into the manager (`runFunc func(ctx, Spec, io.Writer) (Result, error)`): assert exact `Spec` for each op and that a non-zero exit propagates as a wrapped error.
-- [ ] **Step 2: Run** → FAIL.
-- [ ] **Step 3: Implement** the methods and the UI keys; after `OpDoneMsg` with no error, re-run `loadInstalledCmd`.
-- [ ] **Step 4: Verify manually** install and remove a small package (for example `scoop install jq` then `scoop uninstall jq`).
-- [ ] **Step 5: Commit** `feat: install, uninstall, and upgrade for winget and scoop`.
+- [x] **Step 1: Write failing tests** using a fake `runner` function injected into the manager (`runFunc func(ctx, Spec, io.Writer) (Result, error)`): assert exact `Spec` for each op and that a non-zero exit propagates as a wrapped error.
+- [x] **Step 2: Run** → FAIL.
+- [x] **Step 3: Implement** the methods and the UI keys; after `OpDoneMsg` with no error, re-run `loadInstalledCmd`.
+- [x] **Step 4: Verify manually** install and remove a small package (for example `scoop install jq` then `scoop uninstall jq`).
+- [x] **Step 5: Commit** `feat: install, uninstall, and upgrade for winget and scoop`.
 
 ### Task 15: Needs-elevation state
 

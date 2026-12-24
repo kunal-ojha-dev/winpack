@@ -4,6 +4,7 @@ package winget
 import (
 	"bytes"
 	"context"
+	"fmt"
 	"io"
 	"strings"
 
@@ -96,19 +97,50 @@ func (m *manager) Updates(ctx context.Context) ([]pkgmgr.Package, error) {
 }
 
 // Install implements pkgmgr.Manager.
-func (*manager) Install(context.Context, pkgmgr.Package, io.Writer) error {
-	return pkgmgr.ErrNotSupported
+func (m *manager) Install(ctx context.Context, pkg pkgmgr.Package, out io.Writer) error {
+	return m.write(ctx, pkgmgr.OpInstall, pkg, out)
 }
 
 // Uninstall implements pkgmgr.Manager.
-func (*manager) Uninstall(context.Context, pkgmgr.Package, io.Writer) error {
-	return pkgmgr.ErrNotSupported
+func (m *manager) Uninstall(ctx context.Context, pkg pkgmgr.Package, out io.Writer) error {
+	return m.write(ctx, pkgmgr.OpUninstall, pkg, out)
 }
 
 // Upgrade implements pkgmgr.Manager.
-func (*manager) Upgrade(context.Context, pkgmgr.Package, io.Writer) error {
-	return pkgmgr.ErrNotSupported
+func (m *manager) Upgrade(ctx context.Context, pkg pkgmgr.Package, out io.Writer) error {
+	return m.write(ctx, pkgmgr.OpUpgrade, pkg, out)
 }
+
+// UpgradeAll implements pkgmgr.BulkUpgrader.
+func (m *manager) UpgradeAll(ctx context.Context, out io.Writer) error {
+	return m.writeArgs(ctx, pkgmgr.OpUpgrade, []string{
+		"upgrade", "--all",
+		"--accept-package-agreements",
+		"--accept-source-agreements",
+		"--disable-interactivity",
+	}, out)
+}
+
+func (m *manager) write(ctx context.Context, kind pkgmgr.OpKind, pkg pkgmgr.Package, out io.Writer) error {
+	args, _ := m.ArgsFor(kind, pkg)
+	return m.writeArgs(ctx, kind, args, out)
+}
+
+func (m *manager) writeArgs(ctx context.Context, kind pkgmgr.OpKind, args []string, out io.Writer) error {
+	res, err := m.run(ctx, runner.Spec{Name: source, Args: args}, out)
+	if err != nil {
+		return fmt.Errorf("%s %s: %w", source, kind, err)
+	}
+	if res.ExitCode != 0 {
+		return fmt.Errorf("%s %s: exit code %d", source, kind, res.ExitCode)
+	}
+	return nil
+}
+
+var (
+	_ pkgmgr.ArgBuilder   = (*manager)(nil)
+	_ pkgmgr.BulkUpgrader = (*manager)(nil)
+)
 
 func (m *manager) output(ctx context.Context, args ...string) ([]byte, error) {
 	var out bytes.Buffer

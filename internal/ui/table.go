@@ -79,6 +79,16 @@ func (m Model) visiblePackages() []pkgmgr.Package {
 	}
 }
 
+// selected returns the package under the cursor, if any.
+func (m Model) selected() (pkgmgr.Package, bool) {
+	pkgs := m.visiblePackages()
+	cursor := m.table.Cursor()
+	if cursor < 0 || cursor >= len(pkgs) {
+		return pkgmgr.Package{}, false
+	}
+	return pkgs[cursor], true
+}
+
 // displayName appends an ellipsis when the manager shortened the name, so the
 // row does not silently pretend to be complete.
 func displayName(pkg pkgmgr.Package) string {

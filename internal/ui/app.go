@@ -278,9 +278,12 @@ func (m Model) help() string {
 		return "esc cancel running op   ctrl+c quit"
 	}
 	if m.tab == TabSearch {
-		return "enter search   tab switch   esc cancel   ctrl+c quit"
+		if m.search.Focused() {
+			return "enter search   tab switch   esc cancel   ctrl+c quit"
+		}
+		return "up/down move   enter edit query   i install   x uninstall   u upgrade   tab switch   ctrl+c quit"
 	}
-	return "up/down move   tab switch   r refresh   esc cancel   ctrl+c quit"
+	return "up/down move   i install   x uninstall   u upgrade   tab switch   r refresh   ctrl+c quit"
 }
 
 // showGuidance reports whether the manager-detection screen should replace
@@ -346,19 +349,27 @@ func (m Model) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		return m, nil
 
 	case "q":
-		if m.tab != TabSearch {
+		if m.tab != TabSearch || !m.search.Focused() {
 			return m, tea.Quit
 		}
 	}
 
 	if m.tab == TabSearch {
-		switch msg.String() {
-		case "enter":
-			return m.runSearch()
-		case "up", "down", "pgup", "pgdown", "home", "end":
+		if !m.search.Focused() {
+			switch msg.String() {
+			case "enter":
+				return m, m.search.Focus()
+			case "i", "x", "u":
+				return m.handleOpKey(msg.String())
+			}
+
 			var cmd tea.Cmd
 			m.table, cmd = m.table.Update(msg)
 			return m, cmd
+		}
+
+		if msg.String() == "enter" {
+			return m.runSearch()
 		}
 
 		var cmd tea.Cmd
@@ -368,6 +379,11 @@ func (m Model) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 
 	if msg.String() == "r" {
 		return m.refresh()
+	}
+
+	switch msg.String() {
+	case "i", "x", "u":
+		return m.handleOpKey(msg.String())
 	}
 
 	var cmd tea.Cmd
@@ -405,6 +421,8 @@ func (m Model) runSearch() (tea.Model, tea.Cmd) {
 		return m, nil
 	}
 	m.lastQuery = query
+	m.search.Blur()
+	m.table.Focus()
 	cmd := m.startSearch(query)
 	return m, cmd
 }
