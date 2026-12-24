@@ -574,11 +574,11 @@ func TestAllWriteArgsAreNonInteractive(t *testing.T) {
 - Consumes: existing parsers.
 - Produces: `Updates(ctx) ([]Package, error)` on all three; `BulkUpgrader` on choco and winget and scoop.
 
-- [ ] **Step 1: Write failing tests** asserting `Outdated: true` and `Latest` populated from each fixture, and that `Updates` on a manager with no outdated packages returns an empty slice and nil error.
-- [ ] **Step 2: Run** → FAIL.
-- [ ] **Step 3: Implement** the methods; choco uses `choco outdated --limit-output` with the pinned field ignored.
-- [ ] **Step 4: Run** `go test -race ./...` → PASS.
-- [ ] **Step 5: Commit** `feat: updates for winget, choco, and scoop`.
+- [x] **Step 1: Write failing tests** asserting `Outdated: true` and `Latest` populated from each fixture, and that `Updates` on a manager with no outdated packages returns an empty slice and nil error.
+- [x] **Step 2: Run** → FAIL.
+- [x] **Step 3: Implement** the methods; choco uses `choco outdated --limit-output` with the pinned field ignored.
+- [x] **Step 4: Run** `go test -race ./...` → PASS.
+- [x] **Step 5: Commit** `feat: updates for winget, choco, and scoop`.
 
 ### Task 17: Updates tab and bulk upgrade
 

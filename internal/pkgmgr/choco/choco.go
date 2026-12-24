@@ -4,6 +4,7 @@ package choco
 import (
 	"bytes"
 	"context"
+	"fmt"
 	"io"
 	"strings"
 
@@ -97,6 +98,23 @@ func (*manager) Uninstall(context.Context, pkgmgr.Package, io.Writer) error {
 func (*manager) Upgrade(context.Context, pkgmgr.Package, io.Writer) error {
 	return pkgmgr.ErrNotSupported
 }
+
+// UpgradeAll implements pkgmgr.BulkUpgrader.
+func (m *manager) UpgradeAll(ctx context.Context, out io.Writer) error {
+	res, err := m.run(ctx, runner.Spec{
+		Name: source,
+		Args: []string{"upgrade", "all", "-y", "--no-progress"},
+	}, out)
+	if err != nil {
+		return fmt.Errorf("%s upgrade all: %w", source, err)
+	}
+	if res.ExitCode != 0 {
+		return fmt.Errorf("%s upgrade all: exit code %d", source, res.ExitCode)
+	}
+	return nil
+}
+
+var _ pkgmgr.BulkUpgrader = (*manager)(nil)
 
 func (m *manager) output(ctx context.Context, args ...string) ([]byte, error) {
 	var out bytes.Buffer
