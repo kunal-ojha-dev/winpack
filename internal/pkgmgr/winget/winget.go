@@ -89,10 +89,6 @@ func (m *manager) Updates(ctx context.Context) ([]pkgmgr.Package, error) {
 		return nil, emptyOrErr(data, err)
 	}
 
-	for i := range pkgs {
-		pkgs[i].Installed = true
-		pkgs[i].Outdated = true
-	}
 	return pkgs, nil
 }
 

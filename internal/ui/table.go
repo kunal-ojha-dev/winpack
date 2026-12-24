@@ -60,7 +60,7 @@ func (m *Model) refreshTable() {
 			displayName(pkg),
 			orDash(pkg.Version),
 			orDash(pkg.Latest),
-			pkg.Source,
+			sourceLabel(pkg),
 		})
 	}
 
@@ -96,6 +96,15 @@ func displayName(pkg pkgmgr.Package) string {
 		return pkg.Name + "…"
 	}
 	return pkg.Name
+}
+
+// sourceLabel marks outdated rows so the Installed and Updates tabs both show
+// which packages can move to Latest.
+func sourceLabel(pkg pkgmgr.Package) string {
+	if pkg.Outdated {
+		return pkg.Source + " ↑"
+	}
+	return pkg.Source
 }
 
 // orDash renders an unknown value without leaving a blank gap.

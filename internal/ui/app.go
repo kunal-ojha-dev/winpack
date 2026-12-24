@@ -58,6 +58,8 @@ type Model struct {
 	queue        []pkgmgr.Op
 	confirm      *pkgmgr.Op
 	pendingAdmin *pkgmgr.Op
+	summary      []BulkOutcome
+	showSummary  bool
 
 	width  int
 	height int
@@ -132,6 +134,10 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		cmd := m.applyOpDone(msg)
 		return m, cmd
 
+	case BulkDoneMsg:
+		cmd := m.applyBulkDone(msg)
+		return m, cmd
+
 	case spinner.TickMsg:
 		if !m.loading {
 			return m, nil
@@ -165,6 +171,9 @@ func (m Model) View() tea.View {
 
 	if m.confirm != nil {
 		b.WriteString(m.confirmView())
+		b.WriteString("\n")
+	} else if m.showSummary {
+		b.WriteString(m.summaryView())
 		b.WriteString("\n")
 	} else if m.showGuidance() {
 		if m.detected {
@@ -272,6 +281,9 @@ func (m Model) help() string {
 	if m.confirm != nil {
 		return "y / enter run   esc cancel"
 	}
+	if m.showSummary {
+		return "enter / esc close"
+	}
 	if m.running {
 		if len(m.queue) > 0 {
 			return fmt.Sprintf("esc cancel running op   %d queued   ctrl+c quit", len(m.queue))
@@ -285,9 +297,9 @@ func (m Model) help() string {
 		if m.search.Focused() {
 			return "enter search   tab switch   esc cancel   ctrl+c quit"
 		}
-		return "up/down move   enter edit query   i install   x uninstall   u upgrade   tab switch   ctrl+c quit"
+		return "up/down move   enter edit query   i install   x uninstall   u upgrade   U upgrade all   tab switch   ctrl+c quit"
 	}
-	return "up/down move   i install   x uninstall   u upgrade   tab switch   r refresh   ctrl+c quit"
+	return "up/down move   i install   x uninstall   u upgrade   U upgrade all   tab switch   r refresh   ctrl+c quit"
 }
 
 // showGuidance reports whether the manager-detection screen should replace
@@ -328,6 +340,15 @@ func (m Model) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		return m, nil
 	}
 
+	if m.showSummary {
+		switch msg.String() {
+		case "enter", "esc", "q":
+			m.showSummary = false
+			return m, nil
+		}
+		return m, nil
+	}
+
 	switch msg.String() {
 	case "tab":
 		m.tab = m.tab.next()
@@ -363,6 +384,8 @@ func (m Model) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 			switch msg.String() {
 			case "enter":
 				return m, m.search.Focus()
+			case "U":
+				return m.startBulkUpgrade()
 			case "i", "x", "u":
 				return m.handleOpKey(msg.String())
 			}
@@ -389,6 +412,8 @@ func (m Model) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		}
 	case "r":
 		return m.refresh()
+	case "U":
+		return m.startBulkUpgrade()
 	case "i", "x", "u":
 		return m.handleOpKey(msg.String())
 	}
@@ -519,7 +544,13 @@ func (m *Model) applySearch(msg SearchResultsMsg) {
 func (m *Model) applyUpdates(msg UpdatesMsg) {
 	m.finishLoad(msg.Errs, "some managers failed")
 	if msg.Packages != nil {
-		m.updates = msg.Packages
+		filtered := make([]pkgmgr.Package, 0, len(msg.Packages))
+		for _, pkg := range msg.Packages {
+			if pkg.Outdated {
+				filtered = append(filtered, pkg)
+			}
+		}
+		m.updates = filtered
 	}
 	if len(msg.Errs) == 0 {
 		m.updatesLoaded = true

@@ -1,6 +1,8 @@
 package ui
 
 import (
+	"strings"
+
 	"charm.land/lipgloss/v2"
 
 	"winpack/internal/pkgmgr"
@@ -18,6 +20,30 @@ func (m Model) confirmView() string {
 		Border(lipgloss.RoundedBorder()).
 		Padding(0, 1).
 		Render(body)
+}
+
+// summaryView renders the per-manager bulk upgrade outcome overlay.
+func (m Model) summaryView() string {
+	var b strings.Builder
+	b.WriteString("Bulk upgrade\n\n")
+
+	for _, outcome := range m.summary {
+		switch {
+		case outcome.Skipped:
+			b.WriteString(outcome.Manager + ": skipped (not supported)\n")
+		case outcome.Err != nil:
+			b.WriteString(outcome.Manager + ": failed: " + outcome.Err.Error() + "\n")
+		default:
+			b.WriteString(outcome.Manager + ": upgraded\n")
+		}
+	}
+
+	b.WriteString("\nenter / esc close")
+
+	return lipgloss.NewStyle().
+		Border(lipgloss.RoundedBorder()).
+		Padding(0, 1).
+		Render(b.String())
 }
 
 // openConfirm stores op until the user accepts or dismisses it.

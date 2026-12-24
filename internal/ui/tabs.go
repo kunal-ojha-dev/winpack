@@ -47,6 +47,18 @@ type UpdatesMsg struct {
 	Errs     []error
 }
 
+// BulkOutcome reports one manager's bulk upgrade result.
+type BulkOutcome struct {
+	Manager string
+	Err     error
+	Skipped bool
+}
+
+// BulkDoneMsg reports the result of a bulk upgrade across every manager.
+type BulkDoneMsg struct {
+	Outcomes []BulkOutcome
+}
+
 // label returns the tab's display name.
 func (t Tab) label() string {
 	switch t {
@@ -120,6 +132,40 @@ func loadUpdatesCmd(ctx context.Context, managers []pkgmgr.Manager) tea.Cmd {
 			msg.Packages = append(msg.Packages, pkgs...)
 		}
 		msg.Packages = sortPackages(msg.Packages)
+		return msg
+	}
+}
+
+// bulkUpgradeCmd runs UpgradeAll on every manager that supports it, one after
+// another. A failing manager is recorded and the next manager still runs.
+func bulkUpgradeCmd(ctx context.Context, program *tea.Program, managers []pkgmgr.Manager) tea.Cmd {
+	return func() tea.Msg {
+		msg := BulkDoneMsg{Outcomes: make([]BulkOutcome, 0, len(managers))}
+
+		for _, manager := range managers {
+			bulk, ok := manager.(pkgmgr.BulkUpgrader)
+			if !ok {
+				msg.Outcomes = append(msg.Outcomes, BulkOutcome{
+					Manager: manager.Name(),
+					Skipped: true,
+				})
+				continue
+			}
+
+			writer := &lineWriter{source: manager.Name()}
+			if program != nil {
+				writer.send = program.Send
+			}
+
+			err := bulk.UpgradeAll(ctx, writer)
+			writer.Flush()
+
+			msg.Outcomes = append(msg.Outcomes, BulkOutcome{
+				Manager: manager.Name(),
+				Err:     err,
+			})
+		}
+
 		return msg
 	}
 }

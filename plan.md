@@ -590,11 +590,11 @@ func TestAllWriteArgsAreNonInteractive(t *testing.T) {
 - Consumes: `Updates`, `BulkUpgrader`, queue.
 - Produces: `type UpdatesMsg struct { Packages []pkgmgr.Package; Errs []error }`; `func bulkUpgradeCmd(...)`.
 
-- [ ] **Step 1: Write failing tests:** `TestUpdatesTabMarksOutdatedRows`; `TestBulkUpgradeContinuesAfterFailure` (two fake managers, first fails, second still runs); `TestBulkUpgradeSummarizesResults`.
-- [ ] **Step 2: Run** → FAIL.
-- [ ] **Step 3: Implement** the tab, `u`, `U`, and a summary overlay listing per-manager outcome.
-- [ ] **Step 4: Verify manually** with at least one genuinely outdated package per manager.
-- [ ] **Step 5: Commit** `feat(ui): updates tab and resilient bulk upgrade`.
+- [x] **Step 1: Write failing tests:** `TestUpdatesTabMarksOutdatedRows`; `TestBulkUpgradeContinuesAfterFailure` (two fake managers, first fails, second still runs); `TestBulkUpgradeSummarizesResults`.
+- [x] **Step 2: Run** → FAIL.
+- [x] **Step 3: Implement** the tab, `u`, `U`, and a summary overlay listing per-manager outcome.
+- [x] **Step 4: Verify manually** with at least one genuinely outdated package per manager.
+- [x] **Step 5: Commit** `feat(ui): updates tab and resilient bulk upgrade`.
 
 ---
 

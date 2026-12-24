@@ -130,7 +130,12 @@ func (m *Model) applyOpDone(msg OpDoneMsg) tea.Cmd {
 
 	var refresh tea.Cmd
 	if len(m.managers) > 0 && !needsElevation {
-		refresh = m.startInstalled()
+		if m.tab == TabUpdates {
+			refresh = m.startUpdates()
+		} else {
+			m.updatesLoaded = false
+			refresh = m.startInstalled()
+		}
 	}
 	next := m.startNext()
 	if m.pendingAdmin != nil && !m.running && next == nil {
@@ -145,6 +150,91 @@ func (m *Model) applyOpDone(msg OpDoneMsg) tea.Cmd {
 	default:
 		return tea.Batch(refresh, next)
 	}
+}
+
+// applyBulkDone records every manager's bulk upgrade outcome, opens the
+// summary overlay, refreshes the active list, and starts the next queued op.
+func (m *Model) applyBulkDone(msg BulkDoneMsg) tea.Cmd {
+	m.running = false
+	m.cancel = nil
+	m.summary = msg.Outcomes
+	m.showSummary = true
+	m.status = bulkStatus(msg.Outcomes)
+
+	var refresh tea.Cmd
+	if len(m.managers) > 0 {
+		if m.tab == TabUpdates {
+			refresh = m.startUpdates()
+		} else {
+			m.updatesLoaded = false
+			refresh = m.startInstalled()
+		}
+	}
+	next := m.startNext()
+
+	switch {
+	case refresh == nil:
+		return next
+	case next == nil:
+		return refresh
+	default:
+		return tea.Batch(refresh, next)
+	}
+}
+
+// bulkStatus summarizes a bulk upgrade in one line.
+func bulkStatus(outcomes []BulkOutcome) string {
+	upgraded, failed := 0, 0
+	for _, outcome := range outcomes {
+		switch {
+		case outcome.Skipped:
+			continue
+		case outcome.Err != nil:
+			failed++
+		default:
+			upgraded++
+		}
+	}
+
+	switch {
+	case failed > 0:
+		return fmt.Sprintf("bulk upgrade finished: %d failed", failed)
+	case upgraded == 0:
+		return "no manager supports bulk upgrade"
+	default:
+		return "bulk upgrade complete"
+	}
+}
+
+// startBulkUpgrade starts U across every manager that supports BulkUpgrader.
+func (m Model) startBulkUpgrade() (tea.Model, tea.Cmd) {
+	if len(m.managers) == 0 {
+		m.status = "no package managers detected"
+		return m, nil
+	}
+	if m.running {
+		m.status = "operation in progress"
+		return m, nil
+	}
+
+	hasBulk := false
+	for _, manager := range m.managers {
+		if _, ok := manager.(pkgmgr.BulkUpgrader); ok {
+			hasBulk = true
+			break
+		}
+	}
+	if !hasBulk {
+		m.status = "no manager supports bulk upgrade"
+		return m, nil
+	}
+
+	ctx, cancel := context.WithCancel(context.Background())
+	m.cancel = cancel
+	m.running = true
+	m.status = "upgrading all packages."
+
+	return m, bulkUpgradeCmd(ctx, m.program, m.managers)
 }
 
 // handleOpKey turns i, x, or u into a confirmation overlay for the selected

@@ -46,7 +46,10 @@ func parseTable(data []byte, columns []string) ([]pkgmgr.Package, error) {
 	var pkgs []pkgmgr.Package
 	for i := headerAt + 2; i < len(lines); i++ {
 		line := runner.Sanitize(lines[i])
-		if line == "" || isRule(line) || isNoise(line) || footerLine.MatchString(line) {
+		if footerLine.MatchString(line) {
+			break
+		}
+		if line == "" || isRule(line) || isNoise(line) {
 			continue
 		}
 
