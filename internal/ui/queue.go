@@ -117,13 +117,8 @@ func (m *Model) applyOpDone(msg OpDoneMsg) tea.Cmd {
 	}
 
 	var refresh tea.Cmd
-	if len(m.managers) > 0 && !needsElevation {
-		if m.tab == TabUpdates {
-			refresh = m.startUpdates()
-		} else {
-			m.updatesLoaded = false
-			refresh = m.startInstalled()
-		}
+	if !needsElevation {
+		refresh = m.refreshAfterWrite()
 	}
 	next := m.startNext()
 
@@ -146,15 +141,7 @@ func (m *Model) applyBulkDone(msg BulkDoneMsg) tea.Cmd {
 	m.showSummary = true
 	m.status = bulkStatus(msg.Outcomes)
 
-	var refresh tea.Cmd
-	if len(m.managers) > 0 {
-		if m.tab == TabUpdates {
-			refresh = m.startUpdates()
-		} else {
-			m.updatesLoaded = false
-			refresh = m.startInstalled()
-		}
-	}
+	refresh := m.refreshAfterWrite()
 	next := m.startNext()
 
 	switch {
@@ -165,6 +152,23 @@ func (m *Model) applyBulkDone(msg BulkDoneMsg) tea.Cmd {
 	default:
 		return tea.Batch(refresh, next)
 	}
+}
+
+// refreshAfterWrite reloads the active tab after a write. On Search it re-runs
+// the last query so the displayed results match the system again.
+func (m *Model) refreshAfterWrite() tea.Cmd {
+	if len(m.managers) == 0 {
+		return nil
+	}
+	if m.tab == TabSearch && m.lastQuery != "" {
+		m.updatesLoaded = false
+		return m.startSearch(m.lastQuery)
+	}
+	if m.tab == TabUpdates {
+		return m.startUpdates()
+	}
+	m.updatesLoaded = false
+	return m.startInstalled()
 }
 
 // bulkStatus summarizes a bulk upgrade in one line.

@@ -164,7 +164,7 @@ func TestLoadInstalledCmdCollectsRowsAndErrors(t *testing.T) {
 	cmd := loadInstalledCmd(context.Background(), []pkgmgr.Manager{
 		fakeManager{name: "winget", installed: []pkgmgr.Package{{Name: "Git", Source: "winget"}}},
 		fakeManager{name: "choco", err: errors.New("boom")},
-	})
+	}, 0)
 
 	msg, ok := cmd().(InstalledMsg)
 	if !ok {

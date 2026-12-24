@@ -27,9 +27,12 @@ type ManagersMsg struct {
 }
 
 // InstalledMsg carries the merged result of every manager's Installed call.
+// gen ties the result to the load that produced it; zero is accepted as an
+// unversioned result.
 type InstalledMsg struct {
 	Packages []pkgmgr.Package
 	Errs     []error
+	gen      int
 }
 
 // SearchResultsMsg carries the merged result of every manager's Search call.
@@ -37,12 +40,14 @@ type SearchResultsMsg struct {
 	Query    string
 	Packages []pkgmgr.Package
 	Errs     []error
+	gen      int
 }
 
 // UpdatesMsg carries the merged result of every manager's Updates call.
 type UpdatesMsg struct {
 	Packages []pkgmgr.Package
 	Errs     []error
+	gen      int
 }
 
 // BulkOutcome reports one manager's bulk upgrade result.
@@ -83,28 +88,29 @@ func detectCmd(ctx context.Context) tea.Cmd {
 }
 
 // loadInstalledCmd queries every manager in parallel with per-manager
-// timeouts in pkgmgr.InstalledAll.
-func loadInstalledCmd(ctx context.Context, managers []pkgmgr.Manager) tea.Cmd {
+// timeouts in pkgmgr.InstalledAll. gen identifies the load generation so a
+// superseded or cancelled result can be ignored.
+func loadInstalledCmd(ctx context.Context, managers []pkgmgr.Manager, gen int) tea.Cmd {
 	return func() tea.Msg {
 		pkgs, errs := pkgmgr.InstalledAll(ctx, managers)
-		return InstalledMsg{Packages: pkgs, Errs: errs}
+		return InstalledMsg{Packages: pkgs, Errs: errs, gen: gen}
 	}
 }
 
 // searchCmd queries every manager in parallel for query.
-func searchCmd(ctx context.Context, managers []pkgmgr.Manager, query string) tea.Cmd {
+func searchCmd(ctx context.Context, managers []pkgmgr.Manager, query string, gen int) tea.Cmd {
 	return func() tea.Msg {
 		pkgs, errs := pkgmgr.SearchAll(ctx, managers, query)
-		return SearchResultsMsg{Query: query, Packages: pkgs, Errs: errs}
+		return SearchResultsMsg{Query: query, Packages: pkgs, Errs: errs, gen: gen}
 	}
 }
 
 // loadUpdatesCmd queries every manager in parallel for packages with a newer
 // version.
-func loadUpdatesCmd(ctx context.Context, managers []pkgmgr.Manager) tea.Cmd {
+func loadUpdatesCmd(ctx context.Context, managers []pkgmgr.Manager, gen int) tea.Cmd {
 	return func() tea.Msg {
 		pkgs, errs := pkgmgr.UpdatesAll(ctx, managers)
-		return UpdatesMsg{Packages: pkgs, Errs: errs}
+		return UpdatesMsg{Packages: pkgs, Errs: errs, gen: gen}
 	}
 }
 

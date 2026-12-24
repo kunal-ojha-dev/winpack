@@ -53,7 +53,10 @@ type Model struct {
 	spinner       spinner.Model
 	loading       bool
 
+	// loadCancel stops the in-flight tab load; loadGen invalidates its late
+	// message so cancelled or superseded loads cannot overwrite newer state.
 	loadCancel    context.CancelFunc
+	loadGen       int
 	packages      []pkgmgr.Package
 	results       []pkgmgr.Package
 	updates       []pkgmgr.Package
@@ -177,6 +180,12 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 // View implements tea.Model. It is pure: it only reads model state.
 func (m Model) View() tea.View {
+	// Recompute body heights for the current chrome so state changes that do
+	// not send a WindowSizeMsg (tab switch, filter, overlay) cannot overflow.
+	tableH, logH := m.layout(m.width, m.height)
+	m.table.SetHeight(tableH)
+	m.log.SetHeight(logH)
+
 	var b strings.Builder
 
 	b.WriteString(m.header())
@@ -222,7 +231,7 @@ func (m Model) View() tea.View {
 		b.WriteString("error: " + m.err.Error() + "\n")
 	}
 
-	if m.height >= 16 && len(m.lines) > 0 {
+	if m.height >= minLogTerminalHeight && logH > 0 && len(m.lines) > 0 {
 		b.WriteString(m.log.View())
 		b.WriteString("\n")
 	}
@@ -235,7 +244,11 @@ func (m Model) View() tea.View {
 	b.WriteString("\n")
 	b.WriteString(m.statusHelp())
 
-	return tea.NewView(b.String())
+	content := b.String()
+	if m.height > 0 {
+		content = clipLines(content, m.height)
+	}
+	return tea.NewView(content)
 }
 
 // header renders the product name and the detected managers.
@@ -408,6 +421,16 @@ func (m Model) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		return m, nil
 	}
 
+	// Esc leaves query editing before it can act as a global cancel.
+	if m.tab == TabSearch && m.search.Focused() && msg.String() == "esc" {
+		m.search.Blur()
+		m.table.Focus()
+		m.search.SetValue(m.lastQuery)
+		m.search.CursorEnd()
+		m.status = "search cancelled"
+		return m, nil
+	}
+
 	switch msg.String() {
 	case "tab":
 		m.tab = m.tab.next()
@@ -421,14 +444,14 @@ func (m Model) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		return m, focus
 
 	case "esc":
+		opCancelled := false
 		if m.cancel != nil {
 			m.cancel()
 			m.status = "cancelling"
+			opCancelled = true
 		}
-		if m.loadCancel != nil {
-			m.loadCancel()
-			m.loadCancel = nil
-			m.loading = false
+		if m.cancelLoad() && !opCancelled {
+			m.status = "load cancelled"
 		}
 		return m, nil
 
@@ -563,36 +586,67 @@ func (m *Model) applyFocus() tea.Cmd {
 }
 
 func (m *Model) startInstalled() tea.Cmd {
-	ctx := m.beginLoad("loading installed packages…")
-	return tea.Batch(m.spinner.Tick, loadInstalledCmd(ctx, m.managers))
+	ctx, gen := m.beginLoad("loading installed packages…")
+	return tea.Batch(m.spinner.Tick, loadInstalledCmd(ctx, m.managers, gen))
 }
 
 func (m *Model) startSearch(query string) tea.Cmd {
-	ctx := m.beginLoad("searching for " + query + "…")
-	return tea.Batch(m.spinner.Tick, searchCmd(ctx, m.managers, query))
+	ctx, gen := m.beginLoad("searching for " + query + "…")
+	return tea.Batch(m.spinner.Tick, searchCmd(ctx, m.managers, query, gen))
 }
 
 func (m *Model) startUpdates() tea.Cmd {
-	ctx := m.beginLoad("checking for updates…")
-	return tea.Batch(m.spinner.Tick, loadUpdatesCmd(ctx, m.managers))
+	ctx, gen := m.beginLoad("checking for updates…")
+	return tea.Batch(m.spinner.Tick, loadUpdatesCmd(ctx, m.managers, gen))
 }
 
-// beginLoad replaces any in-flight load and returns its cancellable context.
-func (m *Model) beginLoad(status string) context.Context {
+// beginLoad replaces any in-flight load and returns its cancellable context
+// and generation token.
+func (m *Model) beginLoad(status string) (context.Context, int) {
 	if m.loadCancel != nil {
 		m.loadCancel()
 	}
+	m.loadGen++
+	gen := m.loadGen
 	ctx, cancel := context.WithCancel(context.Background())
 	m.loadCancel = cancel
 	m.loading = true
 	m.status = status
 
-	return ctx
+	return ctx, gen
+}
+
+// cancelLoad stops the in-flight load and invalidates its late message.
+func (m *Model) cancelLoad() bool {
+	if m.loadCancel == nil {
+		return false
+	}
+	m.loadCancel()
+	m.loadCancel = nil
+	m.loadGen++
+	m.loading = false
+	return true
+}
+
+// isStaleLoad reports whether a result belongs to a superseded or cancelled
+// load. Generation zero is accepted for directly constructed messages.
+func (m Model) isStaleLoad(gen int) bool {
+	return gen != 0 && gen != m.loadGen
+}
+
+// shouldReplaceRows reports whether a load result should replace the visible
+// rows. A total failure (empty result plus errors) keeps the previous rows so
+// a transient CLI or parser error does not blank the table.
+func shouldReplaceRows(pkgs []pkgmgr.Package, errs []error) bool {
+	return len(errs) == 0 || len(pkgs) > 0
 }
 
 func (m *Model) applyInstalled(msg InstalledMsg) {
+	if m.isStaleLoad(msg.gen) {
+		return
+	}
 	m.finishLoad(msg.Errs, "some managers failed")
-	if msg.Packages != nil {
+	if msg.Packages != nil && shouldReplaceRows(msg.Packages, msg.Errs) {
 		m.packages = msg.Packages
 	}
 	m.refreshTable()
@@ -602,10 +656,13 @@ func (m *Model) applyInstalled(msg InstalledMsg) {
 }
 
 func (m *Model) applySearch(msg SearchResultsMsg) {
+	if m.isStaleLoad(msg.gen) {
+		return
+	}
 	m.finishLoad(msg.Errs, "some managers failed")
 	m.searched = true
 	m.lastQuery = msg.Query
-	if msg.Packages != nil {
+	if msg.Packages != nil && shouldReplaceRows(msg.Packages, msg.Errs) {
 		m.results = msg.Packages
 	}
 	m.refreshTable()
@@ -615,8 +672,11 @@ func (m *Model) applySearch(msg SearchResultsMsg) {
 }
 
 func (m *Model) applyUpdates(msg UpdatesMsg) {
+	if m.isStaleLoad(msg.gen) {
+		return
+	}
 	m.finishLoad(msg.Errs, "some managers failed")
-	if msg.Packages != nil {
+	if msg.Packages != nil && shouldReplaceRows(msg.Packages, msg.Errs) {
 		filtered := make([]pkgmgr.Package, 0, len(msg.Packages))
 		for _, pkg := range msg.Packages {
 			if pkg.Outdated {

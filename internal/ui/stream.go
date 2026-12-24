@@ -2,30 +2,11 @@ package ui
 
 import (
 	"bytes"
-	"context"
 
 	tea "charm.land/bubbletea/v2"
 
 	"winpack/internal/runner"
 )
-
-// streamCmd runs spec, forwarding each output line to the program as a
-// LineMsg, and finishes with a DoneMsg.
-//
-//nolint:unused // the install/uninstall/upgrade commands (Task 13) stream through this.
-func streamCmd(ctx context.Context, program *tea.Program, spec runner.Spec, source string) tea.Cmd {
-	return func() tea.Msg {
-		w := &lineWriter{source: source}
-		if program != nil {
-			w.send = program.Send
-		}
-
-		_, err := runner.Run(ctx, spec, w)
-		w.Flush()
-
-		return DoneMsg{Source: source, Err: err}
-	}
-}
 
 // lineWriter splits writes into complete lines and forwards sanitized text.
 type lineWriter struct {

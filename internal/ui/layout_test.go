@@ -12,6 +12,7 @@ import (
 
 func TestLayoutAt80x24(t *testing.T) {
 	m := New()
+	m.managers = []pkgmgr.Manager{fakeManager{name: "winget"}}
 	tableH, logH := m.layout(80, 24)
 
 	if tableH != 12 || logH != 8 {
@@ -21,6 +22,7 @@ func TestLayoutAt80x24(t *testing.T) {
 
 func TestLayoutAt200x50(t *testing.T) {
 	m := New()
+	m.managers = []pkgmgr.Manager{fakeManager{name: "winget"}}
 	tableH, logH := m.layout(200, 50)
 
 	if tableH < 1 {
