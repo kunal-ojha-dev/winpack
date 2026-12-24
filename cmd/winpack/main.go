@@ -11,6 +11,7 @@ import (
 	"winpack/internal/pkgmgr"
 	"winpack/internal/pkgmgr/choco"
 	"winpack/internal/pkgmgr/scoop"
+	"winpack/internal/pkgmgr/store"
 	"winpack/internal/pkgmgr/winget"
 	"winpack/internal/ui"
 )
@@ -19,6 +20,7 @@ func main() {
 	pkgmgr.Register(winget.New)
 	pkgmgr.Register(choco.New)
 	pkgmgr.Register(scoop.New)
+	pkgmgr.Register(store.New)
 
 	cfg, err := config.Load()
 	if err != nil {

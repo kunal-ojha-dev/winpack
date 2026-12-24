@@ -23,10 +23,22 @@ func Register(newManager func() Manager) {
 }
 
 // All returns one instance of every registered manager, in registration order.
+// Constructors that return nil or reuse an already-registered manager name are
+// skipped so duplicate wiring cannot duplicate UI rows.
 func All() []Manager {
 	managers := make([]Manager, 0, len(constructors))
+	seen := make(map[string]struct{}, len(constructors))
 	for _, newManager := range constructors {
-		managers = append(managers, newManager())
+		m := newManager()
+		if m == nil {
+			continue
+		}
+		name := m.Name()
+		if _, dup := seen[name]; dup {
+			continue
+		}
+		seen[name] = struct{}{}
+		managers = append(managers, m)
 	}
 	return managers
 }

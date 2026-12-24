@@ -739,11 +739,11 @@ func TestAllWriteArgsAreNonInteractive(t *testing.T) {
 - Consumes: winget command builders and table parser.
 - Produces: a `Manager` named `"store"` that delegates to winget with `--source msstore`, `NeedsAdmin: false`.
 
-- [ ] **Step 1: Write failing tests:** `TestStoreSearchAddsSourceFlag`; `TestStorePackagesAreTaggedStore`; `TestStorePassesConformance`.
-- [ ] **Step 2: Run** → FAIL.
-- [ ] **Step 3: Implement** by reusing `winget` internals behind a `source` field.
-- [ ] **Step 4: Run** `go test -race ./...` → PASS and confirm `All()` now returns four managers.
-- [ ] **Step 5: Commit** `feat(store): add Microsoft Store manager as reuse proof`.
+- [x] **Step 1: Write failing tests:** `TestStoreSearchAddsSourceFlag`; `TestStorePackagesAreTaggedStore`; `TestStorePassesConformance`.
+- [x] **Step 2: Run** → FAIL.
+- [x] **Step 3: Implement** by reusing `winget` internals behind a `source` field.
+- [x] **Step 4: Run** `go test -race ./...` → PASS and confirm `All()` now returns four managers.
+- [x] **Step 5: Commit** `feat(store): add Microsoft Store manager as reuse proof`.
 
 ### Task 26: Parallel state loading
 

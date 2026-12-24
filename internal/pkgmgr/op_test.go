@@ -8,6 +8,7 @@ import (
 	"winpack/internal/pkgmgr"
 	"winpack/internal/pkgmgr/choco"
 	"winpack/internal/pkgmgr/scoop"
+	"winpack/internal/pkgmgr/store"
 	"winpack/internal/pkgmgr/winget"
 )
 
@@ -136,7 +137,7 @@ func TestWingetArgsKeepPackageNameAsOneElement(t *testing.T) {
 func TestEveryManagerKeepsHostileNameAsOneElement(t *testing.T) {
 	const hostile = `Weird; & "quoted" 日本語`
 
-	for _, manager := range []pkgmgr.Manager{winget.New(), choco.New(), scoop.New()} {
+	for _, manager := range []pkgmgr.Manager{winget.New(), choco.New(), scoop.New(), store.New()} {
 		for _, kind := range []pkgmgr.OpKind{pkgmgr.OpInstall, pkgmgr.OpUninstall, pkgmgr.OpUpgrade} {
 			args, _ := argsFor(t, manager, kind, pkgmgr.Package{ID: hostile, Source: manager.Name()})
 			if !contains(args, hostile) {

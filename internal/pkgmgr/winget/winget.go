@@ -15,19 +15,80 @@ import (
 type runnerFunc func(context.Context, runner.Spec, io.Writer) (runner.Result, error)
 type lookPathFunc func(string) (string, error)
 
+// Deps overrides the external dependencies of a winget-backed manager. Zero
+// fields use the real winget executable and process runner.
+type Deps struct {
+	// Run executes a winget command, streaming output to the writer.
+	Run func(context.Context, runner.Spec, io.Writer) (runner.Result, error)
+	// LookPath locates the winget executable.
+	LookPath func(string) (string, error)
+}
+
 type manager struct {
+	// name is the manager identity and Package.Source tag (for example
+	// "winget" or "store").
+	name string
+	// feed is the winget source passed to --source ("winget" or "msstore").
+	feed     string
 	run      runnerFunc
 	lookPath lookPathFunc
 }
 
 // New returns a winget manager.
 func New() pkgmgr.Manager {
-	return &manager{run: runner.Run, lookPath: runner.LookPath}
+	return NewWithDeps(source, source, Deps{})
+}
+
+// NewWithSource returns a winget-backed manager for another winget feed, such
+// as the Microsoft Store. name is the manager identity and Package.Source
+// tag; feed is the value passed to winget's --source flag.
+func NewWithSource(name, feed string) pkgmgr.Manager {
+	return NewWithDeps(name, feed, Deps{})
+}
+
+// NewWithDeps returns a winget-backed manager with injectable dependencies
+// for tests.
+func NewWithDeps(name, feed string, deps Deps) pkgmgr.Manager {
+	m := &manager{
+		name:     name,
+		feed:     feed,
+		run:      deps.Run,
+		lookPath: deps.LookPath,
+	}
+	if m.name == "" {
+		m.name = source
+	}
+	if m.feed == "" {
+		m.feed = source
+	}
+	if m.run == nil {
+		m.run = runner.Run
+	}
+	if m.lookPath == nil {
+		m.lookPath = runner.LookPath
+	}
+	return m
+}
+
+// managerName tolerates zero-value manager literals in package tests.
+func (m *manager) managerName() string {
+	if m.name == "" {
+		return source
+	}
+	return m.name
+}
+
+// managerFeed tolerates zero-value manager literals in package tests.
+func (m *manager) managerFeed() string {
+	if m.feed == "" {
+		return source
+	}
+	return m.feed
 }
 
 // Name implements pkgmgr.Manager.
 func (m *manager) Name() string {
-	return source
+	return m.managerName()
 }
 
 // Detect implements pkgmgr.Manager.
@@ -47,7 +108,13 @@ func (m *manager) Detect(ctx context.Context) (pkgmgr.Info, error) {
 
 // Installed implements pkgmgr.Manager.
 func (m *manager) Installed(ctx context.Context) ([]pkgmgr.Package, error) {
-	data, err := m.output(ctx, "list", "--disable-interactivity")
+	args := []string{"list"}
+	if m.managerFeed() != source {
+		args = append(args, "--source", m.managerFeed())
+	}
+	args = append(args, "--disable-interactivity")
+
+	data, err := m.output(ctx, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -59,13 +126,20 @@ func (m *manager) Installed(ctx context.Context) ([]pkgmgr.Package, error) {
 
 	for i := range pkgs {
 		pkgs[i].Installed = true
+		pkgs[i].Source = m.managerName()
 	}
 	return pkgs, nil
 }
 
 // Search implements pkgmgr.Manager.
 func (m *manager) Search(ctx context.Context, query string) ([]pkgmgr.Package, error) {
-	data, err := m.output(ctx, "search", query, "--accept-source-agreements", "--disable-interactivity")
+	args := []string{"search", query}
+	if m.managerFeed() != source {
+		args = append(args, "--source", m.managerFeed())
+	}
+	args = append(args, "--accept-source-agreements", "--disable-interactivity")
+
+	data, err := m.output(ctx, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -74,12 +148,21 @@ func (m *manager) Search(ctx context.Context, query string) ([]pkgmgr.Package, e
 	if err != nil {
 		return nil, emptyOrErr(data, err)
 	}
+	for i := range pkgs {
+		pkgs[i].Source = m.managerName()
+	}
 	return pkgs, nil
 }
 
 // Updates implements pkgmgr.Manager.
 func (m *manager) Updates(ctx context.Context) ([]pkgmgr.Package, error) {
-	data, err := m.output(ctx, "upgrade", "--include-unknown", "--disable-interactivity")
+	args := []string{"upgrade"}
+	if m.managerFeed() != source {
+		args = append(args, "--source", m.managerFeed())
+	}
+	args = append(args, "--include-unknown", "--disable-interactivity")
+
+	data, err := m.output(ctx, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -87,6 +170,9 @@ func (m *manager) Updates(ctx context.Context) ([]pkgmgr.Package, error) {
 	pkgs, err := parseTable(data, []string{"Name", "Id", "Version", "Available", "Source"})
 	if err != nil {
 		return nil, emptyOrErr(data, err)
+	}
+	for i := range pkgs {
+		pkgs[i].Source = m.managerName()
 	}
 
 	return pkgs, nil
@@ -109,12 +195,16 @@ func (m *manager) Upgrade(ctx context.Context, pkg pkgmgr.Package, out io.Writer
 
 // UpgradeAll implements pkgmgr.BulkUpgrader.
 func (m *manager) UpgradeAll(ctx context.Context, out io.Writer) error {
-	return m.writeArgs(ctx, pkgmgr.OpUpgrade, []string{
-		"upgrade", "--all",
+	args := []string{"upgrade", "--all"}
+	if m.managerFeed() != source {
+		args = append(args, "--source", m.managerFeed())
+	}
+	args = append(args,
 		"--accept-package-agreements",
 		"--accept-source-agreements",
 		"--disable-interactivity",
-	}, out)
+	)
+	return m.writeArgs(ctx, pkgmgr.OpUpgrade, args, out)
 }
 
 func (m *manager) write(ctx context.Context, kind pkgmgr.OpKind, pkg pkgmgr.Package, out io.Writer) error {
@@ -123,12 +213,13 @@ func (m *manager) write(ctx context.Context, kind pkgmgr.OpKind, pkg pkgmgr.Pack
 }
 
 func (m *manager) writeArgs(ctx context.Context, kind pkgmgr.OpKind, args []string, out io.Writer) error {
+	name := m.managerName()
 	res, err := m.run(ctx, runner.Spec{Name: source, Args: args}, out)
 	if err != nil {
-		return fmt.Errorf("%s %s: %w", source, kind, err)
+		return fmt.Errorf("%s %s: %w", name, kind, err)
 	}
 	if res.ExitCode != 0 {
-		return fmt.Errorf("%s %s: exit code %d", source, kind, res.ExitCode)
+		return fmt.Errorf("%s %s: exit code %d", name, kind, res.ExitCode)
 	}
 	return nil
 }

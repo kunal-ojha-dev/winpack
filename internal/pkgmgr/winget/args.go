@@ -7,9 +7,9 @@ import "winpack/internal/pkgmgr"
 func (m *manager) ArgsFor(kind pkgmgr.OpKind, pkg pkgmgr.Package) ([]string, bool) {
 	switch kind {
 	case pkgmgr.OpInstall:
-		src := pkg.Source
-		if src == "" {
-			src = source
+		src := m.managerFeed()
+		if pkg.Source != "" && pkg.Source != m.managerName() {
+			src = pkg.Source
 		}
 		return []string{
 			"install",
@@ -30,14 +30,19 @@ func (m *manager) ArgsFor(kind pkgmgr.OpKind, pkg pkgmgr.Package) ([]string, boo
 		}, false
 
 	case pkgmgr.OpUpgrade:
-		return []string{
+		args := []string{
 			"upgrade",
 			"--id", pkg.ID,
 			"-e",
+		}
+		if m.managerFeed() != source {
+			args = append(args, "--source", m.managerFeed())
+		}
+		return append(args,
 			"--accept-package-agreements",
 			"--accept-source-agreements",
 			"--disable-interactivity",
-		}, false
+		), false
 	}
 
 	return nil, false
