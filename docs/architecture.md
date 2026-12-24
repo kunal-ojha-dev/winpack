@@ -1,0 +1,137 @@
+# Architecture
+
+`winpack` is a single-binary, Windows-only terminal UI written in Go. It
+orchestrates existing package manager CLIs rather than reimplementing package
+management.
+
+## Goals and constraints
+
+- One unified view over winget, Chocolatey, Scoop, and winget's msstore feed.
+- Windows-only: no cross-platform build tags or fallbacks.
+- No shell strings: every subprocess is `exec.Command` with a `[]string` argv.
+- No interactive subprocesses: every command carries non-interactive flags.
+- The UI never blocks: all I/O, exec, and file access runs in `tea.Cmd`
+  goroutines that report back through messages.
+- Every blocking function takes `context.Context` first and honours
+  cancellation.
+- The TUI always runs non-elevated; only Chocolatey writes are elevated.
+- Dependencies are limited to the Charm stack and the Go standard library
+  (`golang.org/x/sync/errgroup`, already in the module graph, powers parallel
+  loading).
+
+## Dependency direction
+
+```text
+cmd/winpack ──▶ internal/ui ──▶ internal/pkgmgr ──▶ internal/runner
+                      │                 │                 │
+                      └────────────▶ internal/config    internal/elevate
+```
+
+- `internal/ui` owns the root Bubble Tea model, keybindings, table, overlays,
+  log pane, and queue. It never imports a concrete manager package.
+- `internal/pkgmgr` owns the domain types (`Package`, `Manager`, `Op`), the
+  constructor registry, sentinel errors, and parallel fan-out helpers. It must
+  never import `ui` or a concrete manager.
+- `internal/pkgmgr/<mgr>` packages implement the manager contract and pure
+  parsers for their CLI's output.
+- `internal/runner` executes external commands, streams combined output,
+  cancels process trees via `taskkill /T`, and sanitizes ANSI/CR noise. It
+  never imports `pkgmgr`.
+- `internal/elevate` generates and launches the UAC helper script and tails
+  its log.
+- `internal/config` reads and writes `%APPDATA%\winpack\config.json`.
+- `cmd/winpack` is the only place concrete managers are registered.
+
+## Manager contract
+
+Every integration implements `pkgmgr.Manager`:
+
+- `Name`, `Detect`, `Installed`, `Search`, `Updates`, `Install`, `Uninstall`,
+  `Upgrade`.
+- Optional `ArgBuilder` exposes the argv and `needsAdmin` flag for the
+  confirmation overlay and queue without executing anything.
+- Optional `BulkUpgrader` implements upgrade-all for the Updates tab.
+
+`Package.Key()` is `Source + "/" + ID`, making rows unique across managers.
+Parsers are pure functions over `[]byte` and live beside fixture files under
+`testdata/`. Every manager passes `pkgmgrtest.Run`, which checks naming,
+detection, sentinel errors, source tagging, unique keys, and missing-CLI write
+behavior. See [adding-a-manager.md](adding-a-manager.md).
+
+`cmd/winpack/main.go` registers the four constructors via `pkgmgr.Register`;
+`pkgmgr.All()` returns them in registration order, skipping nil constructors
+and duplicate names.
+
+## State and message flow
+
+1. Startup runs `pkgmgr.Available`, probing each manager's `Detect` in a
+   `tea.Cmd`, and emits `ManagersMsg`.
+2. Tab data loads through `pkgmgr.InstalledAll`, `SearchAll`, and `UpdatesAll`.
+   Each manager runs concurrently via `errgroup.WithContext` with its own 90 s
+   timeout; failures become per-manager errors while healthy results survive.
+   Results are sorted by source then name and deduplicated by key.
+3. Messages are typed structs in `ui` (`InstalledMsg`, `SearchResultsMsg`,
+   `UpdatesMsg`, `LineMsg`, `DoneMsg`, `BulkDoneMsg`). There is no stringly
+   typed routing.
+4. One root model owns tabs (state, not separate programs), the active filter
+   and sort key, confirmation/summary/help overlays, the operation queue, and
+   the cancel function for the running operation.
+5. `View()` is pure: it only formats model state and never performs I/O or
+   mutations. Layout budgets the terminal height into fixed chrome, status and
+   help lines, a log pane capped at 12 rows (40% of remaining height), and the
+   table taking the rest. Sizes from 20×5 to 300×100 clamp safely.
+6. The main body renders explicit states: loading, empty (with a next action),
+   error (keeping previous rows and showing the error), and ready.
+
+## Operations and queueing
+
+Pressing `i`, `x`, or `u` builds an `Op` through `ArgBuilder.ArgsFor` and opens
+a confirmation overlay. Accepting enqueues it; only one operation runs at a
+time. `esc` cancels the active context but the next queued operation waits for
+`OpDoneMsg`, so operations never overlap. Every completion refreshes the
+Installed list, even after cancellation or failure, because a partial write
+can still change system state.
+
+`U` starts a bulk upgrade when idle. Each manager implementing `BulkUpgrader`
+runs sequentially, streamed line-by-line into the log pane, and failures are
+recorded in a summary overlay without stopping the remaining managers.
+
+## Elevation
+
+Scoop must not run elevated. Chocolatey writes require administrator rights.
+Because the TUI always runs non-elevated:
+
+1. On accepting a choco write, the manager creates a temp directory with a
+   helper `.ps1`, launcher `.ps1`, log file, and exit-code file.
+2. The launcher runs the helper with `Start-Process -Verb RunAs -Wait`, which
+   raises the UAC prompt. The helper sets UTF-8 output, runs the choco command
+   with its non-interactive flags, writes its exit code, and exits.
+3. The tailer polls the log file, strips BOM/CR, and emits sanitized lines to
+   the UI.
+4. A missing exit file is reported as `elevate.ErrElevationCancelled` (the user
+   declined UAC), regardless of the launcher's own exit status. The UI maps
+   that to status `elevation cancelled`.
+
+## Persistence and logging
+
+- Config: `%APPDATA%\winpack\config.json` holds last tab, sort key, filter,
+  and show-help. Missing config uses defaults; corrupt JSON falls back to
+  defaults with a warning instead of blocking startup.
+- Session log: `%LOCALAPPDATA%\winpack\logs\winpack-<date>.log` receives every
+  log-pane line in append mode.
+
+## Testing strategy
+
+| Layer | Style |
+|-------|-------|
+| Parsers | Table-driven tests over captured fixtures, plus fuzz targets |
+| Runner | Real `cmd.exe` invocations with short timeouts |
+| Elevation | Script and tailer assertions; no real UAC in unit tests |
+| UI model | `Update` with messages, assertions on state and returned `Cmd`; `View` substring checks |
+| Managers | Offline conformance fakes in unit tests; real-CLI smoke tests under `//go:build integration` |
+| Parallel loads | Partial results, deduplication, and shortened injected timeouts |
+
+Default `go test ./...` is offline. CI runs `gofmt -l .`, `go vet ./...`,
+`golangci-lint run`, and `go test -race ./...` on `windows-latest`; pushing a
+`v*` tag triggers GoReleaser to build `windows/amd64` and `windows/arm64` zip
+archives with checksums and a conventional-commit changelog.

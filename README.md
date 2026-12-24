@@ -1,0 +1,136 @@
+# winpack
+
+`winpack` is a terminal UI for Windows that manages packages from **winget**,
+**Chocolatey**, and **Scoop** from one screen. It is built with
+[Bubble Tea v2](https://github.com/charmbracelet/bubbletea) and released under
+the MIT license.
+
+## Highlights
+
+- Unified Installed table across every detected package manager
+- Search across managers with a live result table
+- Updates tab with a one-keystroke bulk upgrade and per-manager failure summary
+- Install, uninstall, and upgrade with a confirmation preview of the exact argv
+- Fuzzy filter (`/`) and column sorting (`s`)
+- Contextual help (`?`) and a keymap-driven status bar
+- Remembers the last tab, sort key, filter, and help state in
+  `%APPDATA%\winpack\config.json`
+- Writes a session log to `%LOCALAPPDATA%\winpack\logs\winpack-<date>.log`
+
+## Requirements
+
+- Windows 10 or Windows 11 (Windows Terminal recommended)
+- At least one supported package manager on `PATH`: `winget`, `choco`, `scoop`
+- Go 1.27 to build from source
+
+## Install
+
+From a published release (once the repository releases are live):
+
+```powershell
+winget install winpack
+scoop install winpack
+choco install winpack
+```
+
+Download `winpack_<version>_windows_<arch>.zip` from GitHub Releases, or build
+from source:
+
+```powershell
+go build -o winpack.exe ./cmd/winpack
+.\winpack.exe
+```
+
+Print the version with:
+
+```powershell
+.\winpack.exe --version
+```
+
+## Supported managers
+
+| Manager | Read | Write | Elevation |
+|---------|------|-------|-----------|
+| winget | Installed, Search, Updates | Install, Uninstall, Upgrade, Upgrade all | Per-user, never elevated |
+| Chocolatey | Installed, Search, Updates | Install, Uninstall, Upgrade, Upgrade all | UAC prompt per write |
+| Scoop | Installed, Search, Updates | Install, Uninstall, Upgrade, Upgrade all | Never elevated |
+| Microsoft Store (`store`, via `winget --source msstore`) | Installed, Search, Updates | Install, Uninstall, Upgrade, Upgrade all | Per-user, never elevated |
+
+All subprocesses run with argument vectors, never shell strings, and every
+manager command carries its non-interactive flags so nothing waits on stdin.
+
+## Keybindings
+
+| Key | Action |
+|-----|--------|
+| `up` / `k`, `down` / `j` | Move selection |
+| `tab` | Switch Installed / Search / Updates |
+| `enter` | In Search: edit query or return focus to the table; in filter: apply |
+| `/` | Open the filter input (case-insensitive subsequence over name, ID, source) |
+| `s` | Cycle sort column: name → version → source |
+| `i` | Install the selected package |
+| `x` | Uninstall the selected package |
+| `u` | Upgrade the selected package |
+| `U` | Upgrade all outdated packages on every manager |
+| `r` | Refresh the active tab |
+| `esc` | Cancel the active operation, close a filter/overlay, or exit query editing |
+| `?` | Toggle the full keyboard help overlay |
+| `y` / `enter` | Confirm the pending operation |
+| `ctrl+c` | Quit |
+
+The confirmation overlay shows the exact command that will run. When an
+operation starts, its output streams into the log pane; `esc` cancels it.
+Queued operations run one at a time, and the package list refreshes after every
+outcome so cancelled or failed writes do not leave stale rows.
+
+## Elevation behavior
+
+`winpack` itself always runs with your normal user token. It never requests
+administrator rights up front.
+
+- **winget**, **Microsoft Store**, and **Scoop** writes run directly as your
+  user. Scoop is never elevated.
+- **Chocolatey** writes require administrator rights. For each choco install,
+  uninstall, upgrade, or upgrade-all, winpack generates a temporary
+  PowerShell helper, launches it through
+  `Start-Process -Verb RunAs -Wait` (which shows the Windows UAC prompt), and
+  tails its UTF-8 log file into the log pane. If UAC is declined, the operation
+  ends with status `elevation cancelled` and no queued operation is lost.
+- The confirmation overlay warns when accepting will trigger a UAC prompt.
+
+## Layout
+
+```text
+winpack/
+  cmd/winpack/            entry point: flags, wiring, version
+  internal/ui/            root Bubble Tea model, tabs, table, overlays, keymap
+  internal/pkgmgr/        Package, Manager, registry, parallel loaders, ops
+  internal/pkgmgr/<mgr>/  winget, choco, scoop, store integrations + fixtures
+  internal/pkgmgr/pkgmgrtest/  conformance suite every manager passes
+  internal/runner/        exec, streaming, cancellation, ANSI/CR sanitizing
+  internal/elevate/       UAC helper generation and log tailing
+  internal/config/        JSON config load/save
+  docs/                   architecture and contributor guides
+```
+
+See [docs/architecture.md](docs/architecture.md) for the design and
+[docs/adding-a-manager.md](docs/adding-a-manager.md) for the manager contract.
+
+## Development
+
+```powershell
+gofmt -l .                      # must print nothing
+go vet ./...                    # must be clean
+golangci-lint run               # must be clean
+go test ./...                   # offline tests
+go test -race ./...             # run in CI (needs cgo)
+go test -tags integration ./... # optional, uses real package managers
+go run ./cmd/winpack
+```
+
+Tests are offline by default; anything that invokes a real package manager
+lives behind the `integration` build tag.
+
+## License
+
+MIT — see [LICENSE](LICENSE).

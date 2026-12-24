@@ -2,7 +2,9 @@
 package main
 
 import (
+	"flag"
 	"fmt"
+	"io"
 	"os"
 
 	tea "charm.land/bubbletea/v2"
@@ -17,6 +19,22 @@ import (
 )
 
 func main() {
+	os.Exit(run(os.Args[1:], os.Stdout, os.Stderr))
+}
+
+// run executes winpack with args and returns the process exit code.
+func run(args []string, stdout, stderr io.Writer) int {
+	flags := flag.NewFlagSet("winpack", flag.ContinueOnError)
+	flags.SetOutput(stderr)
+	showVersion := flags.Bool("version", false, "print the version and exit")
+	if err := flags.Parse(args); err != nil {
+		return 2
+	}
+	if *showVersion {
+		fmt.Fprintln(stdout, versionString())
+		return 0
+	}
+
 	pkgmgr.Register(winget.New)
 	pkgmgr.Register(choco.New)
 	pkgmgr.Register(scoop.New)
@@ -24,10 +42,10 @@ func main() {
 
 	cfg, err := config.Load()
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "winpack: config: %v\n", err)
+		fmt.Fprintf(stderr, "winpack: config: %v\n", err)
 	}
 	if cfg.Warning != "" {
-		fmt.Fprintf(os.Stderr, "winpack: %s\n", cfg.Warning)
+		fmt.Fprintf(stderr, "winpack: %s\n", cfg.Warning)
 	}
 
 	m := ui.New()
@@ -40,7 +58,7 @@ func main() {
 
 	logger, err := ui.NewLogger()
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "winpack: %v\n", err)
+		fmt.Fprintf(stderr, "winpack: %v\n", err)
 	} else {
 		m.SetLogger(logger)
 	}
@@ -59,11 +77,12 @@ func main() {
 	cfg.Filter = settings.Filter
 	cfg.ShowHelp = settings.ShowHelp
 	if err := config.Save(cfg); err != nil {
-		fmt.Fprintf(os.Stderr, "winpack: save config: %v\n", err)
+		fmt.Fprintf(stderr, "winpack: save config: %v\n", err)
 	}
 
 	if runErr != nil {
-		fmt.Printf("winpack: %v\n", runErr)
-		os.Exit(1)
+		fmt.Fprintf(stdout, "winpack: %v\n", runErr)
+		return 1
 	}
+	return 0
 }

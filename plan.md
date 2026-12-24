@@ -771,11 +771,11 @@ func TestAllWriteArgsAreNonInteractive(t *testing.T) {
 - Consumes: nothing.
 - Produces: `var version = "dev"` overridden with `-ldflags "-X main.version=..."`; `winpack --version` prints it.
 
-- [ ] **Step 1: Add version flag** and a test that `--version` exits 0 and prints the injected value (use `go test` with `exec.Command` on the built binary, or a unit test on `versionString()`).
-- [ ] **Step 2: Add GoReleaser config** for `windows/amd64` and `windows/arm64`, zip archives, checksums, changelog grouped by conventional commits.
-- [ ] **Step 3: Verify** `goreleaser build --snapshot --clean` produces both binaries and `winpack.exe --version` prints the tag.
-- [ ] **Step 4: Write README** covering install (winget, scoop, choco), keybindings, supported managers, and the elevation behavior.
-- [ ] **Step 5: Commit and tag** `feat: v0.1.0 release pipeline` then `git tag v0.1.0`.
+- [x] **Step 1: Add version flag** and a test that `--version` exits 0 and prints the injected value (use `go test` with `exec.Command` on the built binary, or a unit test on `versionString()`).
+- [x] **Step 2: Add GoReleaser config** for `windows/amd64` and `windows/arm64`, zip archives, checksums, changelog grouped by conventional commits.
+- [x] **Step 3: Verify** `goreleaser build --snapshot --clean` produces both binaries and `winpack.exe --version` prints the tag.
+- [x] **Step 4: Write README** covering install (winget, scoop, choco), keybindings, supported managers, and the elevation behavior.
+- [x] **Step 5: Commit and tag** `feat: v0.1.0 release pipeline` then `git tag v0.1.0`.
 
 ---
 
