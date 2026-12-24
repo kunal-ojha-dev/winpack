@@ -615,11 +615,11 @@ func TestAllWriteArgsAreNonInteractive(t *testing.T) {
   - `func Run(ctx context.Context, req Request, onLine func(string)) (int, error)` — launches via `Start-Process -Verb RunAs -Wait`, tails `LogPath` until the process exits.
   - `var ErrElevationCancelled error`.
 
-- [ ] **Step 1: Write failing tests:** `TestScriptQuotesArguments` (argument containing a space appears single-quoted and is not split); `TestScriptWritesExitCodeFile`; `TestTailReadsAppendedLines` (write file in chunks, assert ordered lines); `TestMissingExitFileMeansCancelled` (no exit file and process exit → `ErrElevationCancelled`).
-- [ ] **Step 2: Run** → FAIL.
-- [ ] **Step 3: Implement** script generation with `-NoProfile -ExecutionPolicy Bypass`, `Start-Process -Verb RunAs -Wait`, 100 ms tail polling, and exit-file parsing.
-- [ ] **Step 4: Run** `go test -race ./internal/elevate` → PASS.
-- [ ] **Step 5: Commit** `feat(elevate): UAC helper with streamed temp-file log`.
+- [x] **Step 1: Write failing tests:** `TestScriptQuotesArguments` (argument containing a space appears single-quoted and is not split); `TestScriptWritesExitCodeFile`; `TestTailReadsAppendedLines` (write file in chunks, assert ordered lines); `TestMissingExitFileMeansCancelled` (no exit file and process exit → `ErrElevationCancelled`).
+- [x] **Step 2: Run** → FAIL.
+- [x] **Step 3: Implement** script generation with `-NoProfile -ExecutionPolicy Bypass`, `Start-Process -Verb RunAs -Wait`, 100 ms tail polling, and exit-file parsing.
+- [x] **Step 4: Run** `go test -race ./internal/elevate` → PASS.
+- [x] **Step 5: Commit** `feat(elevate): UAC helper with streamed temp-file log`.
 
 ### Task 19: Chocolatey writes through the helper
 
