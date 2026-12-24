@@ -653,11 +653,11 @@ func TestAllWriteArgsAreNonInteractive(t *testing.T) {
 - Consumes: table rows.
 - Produces: `func fuzzyMatch(pattern, s string) bool` (subsequence match, case-insensitive); `type SortKey int` with `SortName`, `SortVersion`, `SortSource`.
 
-- [ ] **Step 1: Write failing tests:** `TestFuzzyMatchSubsequence` (`"gg"` matches `"Git.Git"`, `"xyz"` does not); `TestFilterNarrowsRows`; `TestSortCyclesColumns`; `TestFilterSurvivesRefresh` (new data keeps the active filter).
-- [ ] **Step 2: Run** → FAIL.
-- [ ] **Step 3: Implement** and bind `/` to filter, `s` to cycle sort.
-- [ ] **Step 4: Run** `go test ./internal/ui -v` → PASS.
-- [ ] **Step 5: Commit** `feat(ui): fuzzy filter and column sorting`.
+- [x] **Step 1: Write failing tests:** `TestFuzzyMatchSubsequence` (`"gg"` matches `"Git.Git"`, `"xyz"` does not); `TestFilterNarrowsRows`; `TestSortCyclesColumns`; `TestFilterSurvivesRefresh` (new data keeps the active filter).
+- [x] **Step 2: Run** → FAIL.
+- [x] **Step 3: Implement** and bind `/` to filter, `s` to cycle sort.
+- [x] **Step 4: Run** `go test ./internal/ui -v` → PASS.
+- [x] **Step 5: Commit** `feat(ui): fuzzy filter and column sorting`.
 
 ### Task 21: Help overlay and keymap
 

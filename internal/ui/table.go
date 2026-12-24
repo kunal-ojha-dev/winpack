@@ -52,7 +52,7 @@ func tableColumns(width int) []table.Column {
 // refreshTable rebuilds the rows for the active tab. It is the only place
 // that writes table rows, so tab switches and data messages cannot drift.
 func (m *Model) refreshTable() {
-	pkgs := m.visiblePackages()
+	pkgs := m.displayedPackages()
 	rows := make([]table.Row, 0, len(pkgs))
 
 	for _, pkg := range pkgs {
@@ -81,7 +81,7 @@ func (m Model) visiblePackages() []pkgmgr.Package {
 
 // selected returns the package under the cursor, if any.
 func (m Model) selected() (pkgmgr.Package, bool) {
-	pkgs := m.visiblePackages()
+	pkgs := m.displayedPackages()
 	cursor := m.table.Cursor()
 	if cursor < 0 || cursor >= len(pkgs) {
 		return pkgmgr.Package{}, false

@@ -38,13 +38,17 @@ type Model struct {
 	cancel  context.CancelFunc
 	running bool
 
-	managers []pkgmgr.Manager
-	detected bool
-	tab      Tab
-	table    table.Model
-	search   textinput.Model
-	spinner  spinner.Model
-	loading  bool
+	managers      []pkgmgr.Manager
+	detected      bool
+	tab           Tab
+	table         table.Model
+	search        textinput.Model
+	filterInput   textinput.Model
+	filterQuery   string
+	filterEditing bool
+	sortKey       SortKey
+	spinner       spinner.Model
+	loading       bool
 
 	loadCancel    context.CancelFunc
 	packages      []pkgmgr.Package
@@ -68,15 +72,17 @@ type Model struct {
 // pkgmgr.Register before running the program so Init can detect them.
 func New() Model {
 	m := Model{
-		log:     viewport.New(viewport.WithWidth(80), viewport.WithHeight(4)),
-		status:  "starting…",
-		table:   newTable(),
-		search:  newSearch(),
-		spinner: spinner.New(spinner.WithSpinner(spinner.Dot)),
-		width:   80,
-		height:  24,
+		log:         viewport.New(viewport.WithWidth(80), viewport.WithHeight(4)),
+		status:      "starting…",
+		table:       newTable(),
+		search:      newSearch(),
+		filterInput: newFilter(),
+		spinner:     spinner.New(spinner.WithSpinner(spinner.Dot)),
+		width:       80,
+		height:      24,
 	}
 	m.search.Blur()
+	m.filterInput.Blur()
 	m.table.Focus()
 	return m
 }
@@ -186,6 +192,12 @@ func (m Model) View() tea.View {
 			b.WriteString(m.search.View())
 			b.WriteString("\n")
 		}
+		if m.filterEditing {
+			b.WriteString(m.filterInput.View())
+			b.WriteString("\n")
+		} else if m.filterQuery != "" {
+			b.WriteString("filter: " + m.filterQuery + "\n")
+		}
 		b.WriteString(m.body())
 		b.WriteString("\n")
 	}
@@ -293,9 +305,9 @@ func (m Model) help() string {
 		if m.search.Focused() {
 			return "enter search   tab switch   esc cancel   ctrl+c quit"
 		}
-		return "up/down move   enter edit query   i install   x uninstall   u upgrade   U upgrade all   tab switch   ctrl+c quit"
+		return "up/down move   enter edit query   / filter   s sort   i install   x uninstall   u upgrade   U upgrade all   tab switch   ctrl+c quit"
 	}
-	return "up/down move   i install   x uninstall   u upgrade   U upgrade all   tab switch   r refresh   ctrl+c quit"
+	return "up/down move   / filter   s sort   i install   x uninstall   u upgrade   U upgrade all   tab switch   r refresh   ctrl+c quit"
 }
 
 // showGuidance reports whether the manager-detection screen should replace
@@ -345,6 +357,28 @@ func (m Model) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		return m, nil
 	}
 
+	if m.filterEditing {
+		switch msg.String() {
+		case "enter":
+			m.filterEditing = false
+			m.filterQuery = strings.TrimSpace(m.filterInput.Value())
+			m.filterInput.Blur()
+			m.refreshTable()
+			return m, nil
+		case "esc":
+			m.filterEditing = false
+			m.filterInput.Blur()
+			m.filterInput.SetValue(m.filterQuery)
+			m.refreshTable()
+			return m, nil
+		}
+
+		var cmd tea.Cmd
+		m.filterInput, cmd = m.filterInput.Update(msg)
+		m.refreshTable()
+		return m, cmd
+	}
+
 	switch msg.String() {
 	case "tab":
 		m.tab = m.tab.next()
@@ -382,6 +416,10 @@ func (m Model) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 				return m, m.search.Focus()
 			case "U":
 				return m.startBulkUpgrade()
+			case "/":
+				return m.startFilter()
+			case "s":
+				return m.cycleSort()
 			case "i", "x", "u":
 				return m.handleOpKey(msg.String())
 			}
@@ -405,6 +443,10 @@ func (m Model) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		return m.refresh()
 	case "U":
 		return m.startBulkUpgrade()
+	case "/":
+		return m.startFilter()
+	case "s":
+		return m.cycleSort()
 	case "i", "x", "u":
 		return m.handleOpKey(msg.String())
 	}
