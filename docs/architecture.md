@@ -29,8 +29,9 @@ cmd/winpack ──▶ internal/ui ──▶ internal/pkgmgr ──▶ internal/r
                       └────────────▶ internal/config    internal/elevate
 ```
 
-- `internal/ui` owns the root Bubble Tea model, keybindings, table, overlays,
-  log pane, and queue. It never imports a concrete manager package.
+- `internal/ui` owns the root Bubble Tea model, keybindings, responsive
+  workspace layout, Catppuccin theme, table, overlays, panes, and queue. It
+  never imports a concrete manager package.
 - `internal/pkgmgr` owns the domain types (`Package`, `Manager`, `Op`), the
   constructor registry, sentinel errors, and parallel fan-out helpers. It must
   never import `ui` or a concrete manager.
@@ -81,11 +82,16 @@ and duplicate names.
    and sort key, confirmation/summary/help overlays, the operation queue, and
    the cancel function for the running operation.
 5. `View()` is pure: it only formats model state and never performs I/O or
-   mutations. Layout budgets the terminal height into fixed chrome, status and
-   help lines, a log pane capped at 12 rows (40% of remaining height), and the
-   table taking the rest. Sizes from 20×5 to 300×100 clamp safely.
+   mutations. `layout.go` computes responsive `Rect` regions for compact,
+   narrow, medium, and wide terminals, including optional command/notice
+   strips and table/details/activity panes. `View` composes Catppuccin-styled
+   panes, strips, header/tabs, footer hints, and centered modals into an exact
+   `width × height` frame; sizes from 20×5 to 300×100 clamp safely. See
+   [ui.md](ui.md) for the breakpoints, palette, and component map.
 6. The main body renders explicit states: loading, empty (with a next action),
-   error (keeping previous rows and showing the error), and ready.
+   error (keeping previous rows and showing a one-line tab-scoped notice), and
+   ready. Load errors are also logged to Activity; successful empty Search or
+   Updates results render an explanation without an error notice.
 
 ## Operations and queueing
 
@@ -147,7 +153,7 @@ helper may keep running after temporary-file cleanup.
 | Parsers | Table-driven tests over captured fixtures, plus fuzz targets |
 | Runner | Real `cmd.exe` invocations with short timeouts |
 | Elevation | Script and tailer assertions; no real UAC in unit tests |
-| UI model | `Update` with messages, assertions on state and returned `Cmd`; `View` substring checks |
+| UI model | `Update` with messages, assertions on state and returned `Cmd`; `View` substring, exact-size, and breakpoint checks |
 | Managers | Offline conformance fakes in unit tests; real-CLI smoke tests under `//go:build integration` |
 | Parallel loads | Partial results, deduplication, and shortened injected timeouts |
 

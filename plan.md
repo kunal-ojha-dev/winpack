@@ -869,7 +869,7 @@ func TestAllWriteArgsAreNonInteractive(t *testing.T) {
 - Create: `docs/ui.md`
 - Modify: `docs/architecture.md`, `README.md`, `work-reports/YYYY-MM-DD.md`
 
-- [ ] **Step 1: Document** layout breakpoints, palette, component map, and notice behavior.
-- [ ] **Step 2: Run** all gates: `gofmt -l .`, `go vet ./...`, `golangci-lint run`, `go test ./...`.
-- [ ] **Step 3: Preview** wide/medium/narrow/compact renders and verify Search no-match/Updates behavior.
-- [ ] **Step 4: Update** the work report and commit `docs: document ui layout and catppuccin palette`.
+- [x] **Step 1: Document** layout breakpoints, palette, component map, and notice behavior.
+- [x] **Step 2: Run** all gates: `gofmt -l .`, `go vet ./...`, `golangci-lint run`, `go test ./...`.
+- [x] **Step 3: Preview** wide/medium/narrow/compact renders and verify Search no-match/Updates behavior.
+- [x] **Step 4: Update** the work report and commit `docs: document ui layout and catppuccin palette`.

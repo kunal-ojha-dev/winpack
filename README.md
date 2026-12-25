@@ -11,8 +11,11 @@ the MIT license.
 - Search across managers with a live result table
 - Updates tab with a one-keystroke bulk upgrade and per-manager failure summary
 - Install, uninstall, and upgrade with a confirmation preview of the exact argv
+- Catppuccin Mocha multi-pane workspace with responsive layout, details pane,
+  activity pane, and centered modals
 - Fuzzy filter (`/`) and column sorting (`s`)
-- Contextual help (`?`) and a keymap-driven status bar
+- Contextual help (`?`) and a keymap-driven footer with responsive hints
+- One-line notices scoped to the active tab and logged to Activity
 - Remembers the last tab, sort key, filter, and help state in
   `%APPDATA%\winpack\config.json`
 - Writes a session log to `%LOCALAPPDATA%\winpack\logs\winpack-<date>.log`
@@ -63,6 +66,20 @@ Scoop's `list`, `search`, `status`, `install`, `uninstall`, and `update`
 commands do not define non-interactive flags and run non-interactively with the
 given package arguments.
 
+## Interface
+
+`winpack` renders a Catppuccin Mocha workspace with a brand/manager header, tab
+pills, optional search/filter command strip, a tab-scoped notice strip, a
+focused package table, a details pane in wide terminals, a streamed activity
+pane, and a footer pairing status with contextual key hints. Layout adapts
+across compact, narrow, medium, and wide breakpoints, down to a borderless
+single-column view at tiny terminal sizes.
+
+Load warnings stay scoped to their tab, render as a single-line notice, and are
+also logged to Activity; empty Search and Updates results are explained without
+being treated as errors. See [docs/ui.md](docs/ui.md) for breakpoints, the
+palette, component map, and notice behavior.
+
 ## Keybindings
 
 | Key | Action |
@@ -108,7 +125,7 @@ administrator rights up front.
 ```text
 winpack/
   cmd/winpack/            entry point: flags, wiring, version
-  internal/ui/            root Bubble Tea model, tabs, table, overlays, keymap
+  internal/ui/            root model, responsive workspace, theme, tabs, overlays, keymap
   internal/pkgmgr/        Package, Manager, registry, parallel loaders, ops
   internal/pkgmgr/<mgr>/  winget, choco, scoop, store integrations + fixtures
   internal/pkgmgr/pkgmgrtest/  conformance suite every manager passes
@@ -118,7 +135,8 @@ winpack/
   docs/                   architecture and contributor guides
 ```
 
-See [docs/architecture.md](docs/architecture.md) for the design and
+See [docs/architecture.md](docs/architecture.md) for the design,
+[docs/ui.md](docs/ui.md) for the workspace UI, and
 [docs/adding-a-manager.md](docs/adding-a-manager.md) for the manager contract.
 
 ## Development
