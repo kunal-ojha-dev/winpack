@@ -857,11 +857,11 @@ func TestAllWriteArgsAreNonInteractive(t *testing.T) {
 
 **Interfaces:** `View` composes header bar/tabs, command strip, notice strip, table pane, details pane, activity pane, footer, and centered modals; existing key behavior unchanged.
 
-- [ ] **Step 1: Write failing view tests** for header/tab/manager status, details pane, activity pane, footer hints, Catppuccin modal titles, and compact rendering.
-- [ ] **Step 2: Run** `go test ./internal/ui` → FAIL.
-- [ ] **Step 3: Implement** the workspace renderers and update existing view expectations without weakening behavior assertions.
-- [ ] **Step 4: Run** `go test ./ui` → PASS.
-- [ ] **Step 5: Commit** `feat(ui): render winpack as a catppuccin workspace`.
+- [x] **Step 1: Write failing view tests** for header/tab/manager status, details pane, activity pane, footer hints, Catppuccin modal titles, and compact rendering.
+- [x] **Step 2: Run** `go test ./internal/ui` → FAIL.
+- [x] **Step 3: Implement** the workspace renderers and update existing view expectations without weakening behavior assertions.
+- [x] **Step 4: Run** `go test ./internal/ui` → PASS.
+- [x] **Step 5: Commit** `feat(ui): render winpack as a catppuccin workspace`.
 
 ### Task 33: Docs, manual verification, gates
 

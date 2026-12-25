@@ -2,6 +2,7 @@ package ui
 
 import (
 	"charm.land/bubbles/v2/table"
+	"charm.land/lipgloss/v2"
 
 	"winpack/internal/pkgmgr"
 )
@@ -120,10 +121,11 @@ func displayName(pkg pkgmgr.Package) string {
 }
 
 // sourceLabel marks outdated rows so the Installed and Updates tabs both show
-// which packages can move to Latest.
+// which packages can move to Latest. The outdated arrow is highlighted peach.
 func sourceLabel(pkg pkgmgr.Package) string {
 	if pkg.Outdated {
-		return pkg.Source + " ↑"
+		arrow := lipgloss.NewStyle().Foreground(mocha.Peach).Bold(true).Render("↑")
+		return pkg.Source + " " + arrow
 	}
 	return pkg.Source
 }

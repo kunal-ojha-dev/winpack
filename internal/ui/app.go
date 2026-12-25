@@ -42,6 +42,8 @@ type Model struct {
 	running bool
 
 	managers      []pkgmgr.Manager
+	catalog       []string
+	managerInfo   map[string]pkgmgr.Info
 	detected      bool
 	tab           Tab
 	table         table.Model
@@ -61,6 +63,7 @@ type Model struct {
 	results       []pkgmgr.Package
 	updates       []pkgmgr.Package
 	loadErrs      [3][]error
+	errorLog      [3][]string
 	updatesLoaded bool
 	searched      bool
 	lastQuery     string
@@ -90,6 +93,8 @@ func New() Model {
 		spinner:     spinner.New(spinner.WithSpinner(spinner.Dot), spinner.WithStyle(spinnerStyle())),
 		keys:        DefaultKeyMap(),
 		help:        help.New(),
+		catalog:     managerCatalog(pkgmgr.All()),
+		managerInfo: make(map[string]pkgmgr.Info),
 		width:       80,
 		height:      24,
 	}
@@ -179,119 +184,24 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	return m, cmd
 }
 
-// View implements tea.Model. It is pure: it only reads model state.
+// View implements tea.Model. It is pure: it only reads model state and
+// composes an exact-size workspace for the terminal, or a centered modal.
 func (m Model) View() tea.View {
-	// Recompute body heights for the current chrome so state changes that do
-	// not send a WindowSizeMsg (tab switch, filter, overlay) cannot overflow.
-	lay := m.workspaceLayout()
-	logH := lay.ActivityContent().Height
-	m.table.SetHeight(max(lay.TableContent().Height, 1))
-	m.log.SetHeight(max(logH, 0))
+	width := max(m.width, 1)
+	height := max(m.height, 1)
 
-	var b strings.Builder
+	if modal, ok := m.modalBlock(width, height); ok {
+		return tea.NewView(modal)
+	}
 
-	b.WriteString(m.header())
-	b.WriteString("\n")
-	b.WriteString(m.tabBar())
-	b.WriteString("\n")
-
-	if m.confirm != nil {
-		b.WriteString(m.confirmView())
-		b.WriteString("\n")
-	} else if m.showSummary {
-		b.WriteString(m.summaryView())
-		b.WriteString("\n")
-	} else if m.showHelp {
-		b.WriteString(m.helpOverlay())
-		b.WriteString("\n")
-	} else if m.showGuidance() {
-		if m.detected {
-			b.WriteString(guidance)
-		} else {
-			b.WriteString("detecting package managers…")
-		}
-		b.WriteString("\n")
+	lay := computeLayout(width, height, m.hasCommandStrip(), m.hasNoticeStrip())
+	var rows []string
+	if lay.Breakpoint == BreakpointCompact {
+		rows = m.renderCompact(lay)
 	} else {
-		if m.tab == TabSearch {
-			b.WriteString(m.search.View())
-			b.WriteString("\n")
-		}
-		if m.filterEditing {
-			b.WriteString(m.filterInput.View())
-			b.WriteString("\n")
-		} else if m.filterQuery != "" {
-			b.WriteString("filter: " + m.filterQuery + "\n")
-		}
-		b.WriteString(m.body())
-		b.WriteString("\n")
+		rows = m.renderStandard(lay)
 	}
-
-	if notice := m.noticeView(); notice != "" {
-		b.WriteString(notice)
-	}
-
-	if logH > 0 && len(m.lines) > 0 {
-		b.WriteString(m.log.View())
-		b.WriteString("\n")
-	}
-
-	if m.loading {
-		b.WriteString(m.spinner.View())
-		b.WriteString(" ")
-	}
-	b.WriteString(m.status)
-	b.WriteString("\n")
-	b.WriteString(m.statusHelp())
-
-	content := b.String()
-	if m.height > 0 {
-		content = clipLines(content, m.height)
-	}
-	return tea.NewView(content)
-}
-
-// header renders the product name and the detected managers.
-func (m Model) header() string {
-	names := make([]string, 0, len(m.managers))
-	for _, manager := range m.managers {
-		names = append(names, manager.Name())
-	}
-	if len(names) == 0 {
-		return "winpack"
-	}
-	return "winpack   " + strings.Join(names, "  ")
-}
-
-// tabBar renders the tabs with the active one bracketed.
-func (m Model) tabBar() string {
-	var b strings.Builder
-
-	for _, tab := range []Tab{TabInstalled, TabSearch, TabUpdates} {
-		if b.Len() > 0 {
-			b.WriteString(" ")
-		}
-		if tab == m.tab {
-			b.WriteString("[" + tab.label() + "]")
-			continue
-		}
-		b.WriteString(" " + tab.label() + " ")
-	}
-
-	return b.String()
-}
-
-// body renders the active tab according to its explicit view state.
-func (m Model) body() string {
-	switch m.state() {
-	case StateReady:
-		return m.table.View()
-	case StateLoading:
-		return m.loadingMessage()
-	case StateError:
-		return "Failed to load packages. Press r to retry."
-	default:
-		return m.emptyState()
-	}
+	return tea.NewView(fitRows(rows, lay.Width, lay.Height))
 }
 
 // emptyState always names the next action.
@@ -313,33 +223,6 @@ func (m Model) emptyState() string {
 		}
 		return "No packages found. Press r to refresh."
 	}
-}
-
-// statusHelp renders the contextual status-bar hints. Normal mode uses the
-// keymap's ShortHelp so the bindings never drift from the help overlay.
-func (m Model) statusHelp() string {
-	if m.confirm != nil {
-		return "y / enter run   esc cancel"
-	}
-	if m.showSummary {
-		return "enter / esc close"
-	}
-	if m.showHelp {
-		return "? / esc close"
-	}
-	if m.filterEditing {
-		return "enter apply   esc cancel"
-	}
-	if m.running {
-		if len(m.queue) > 0 {
-			return fmt.Sprintf("esc cancel running op   %d queued   ctrl+c quit", len(m.queue))
-		}
-		return "esc cancel running op   ctrl+c quit"
-	}
-	if m.tab == TabSearch && m.search.Focused() {
-		return "enter search   tab switch   esc cancel   ctrl+c quit"
-	}
-	return m.help.ShortHelpView(m.keys.ShortHelp())
 }
 
 // showGuidance reports whether the manager-detection screen should replace
@@ -558,8 +441,14 @@ func (m Model) applyManagers(msg ManagersMsg) (tea.Model, tea.Cmd) {
 	m.detected = true
 	m.loading = false
 	m.managers = m.managers[:0]
+	m.managerInfo = make(map[string]pkgmgr.Info, len(msg.Detected))
 	for _, detected := range msg.Detected {
+		name := detected.Manager.Name()
 		m.managers = append(m.managers, detected.Manager)
+		m.managerInfo[name] = detected.Info
+		if !containsString(m.catalog, name) {
+			m.catalog = append(m.catalog, name)
+		}
 	}
 	m.setTabErrors(TabInstalled, msg.Errs)
 	for _, err := range msg.Errs {
@@ -706,6 +595,11 @@ func (m *Model) finishLoad(tab Tab, errs []error, failureStatus string) {
 	m.loading = false
 	m.loadCancel = nil
 	m.setTabErrors(tab, errs)
+	for _, err := range errs {
+		text := err.Error()
+		m.errorLog[tab] = append(m.errorLog[tab], text)
+		m.appendLine(text)
+	}
 	if len(errs) > 0 {
 		m.status = failureStatus
 	}

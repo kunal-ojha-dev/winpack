@@ -124,7 +124,7 @@ func TestLayoutWide(t *testing.T) {
 	assertRect(t, "wide details content", wide.DetailsContent(), Rect{73, 3, 26, 25})
 
 	mid := computeLayout(120, 30, false, false)
-	assertRect(t, "120 details", mid.Details, Rect{87, 2, 33, 27})
+	assertRect(t, "120 details", mid.Details, Rect{86, 2, 34, 27})
 
 	huge := computeLayout(300, 100, false, false)
 	assertRect(t, "300 table", huge.Table, Rect{0, 2, 262, 87})

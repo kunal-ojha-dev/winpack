@@ -62,18 +62,6 @@ type BulkDoneMsg struct {
 	Outcomes []BulkOutcome
 }
 
-// label returns the tab's display name.
-func (t Tab) label() string {
-	switch t {
-	case TabSearch:
-		return "Search"
-	case TabUpdates:
-		return "Updates"
-	default:
-		return "Installed"
-	}
-}
-
 // next returns the tab after t, wrapping around at the end.
 func (t Tab) next() Tab {
 	return (t + 1) % 3

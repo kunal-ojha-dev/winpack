@@ -2,6 +2,7 @@ package ui
 
 import (
 	"image/color"
+	"strings"
 
 	"charm.land/bubbles/v2/help"
 	"charm.land/bubbles/v2/table"
@@ -98,12 +99,66 @@ func tableStyles() table.Styles {
 			Bold(true).
 			Foreground(mocha.Subtext1).
 			Background(mocha.Mantle).
-			Padding(0, 1),
+			Padding(0, 1).
+			Transform(strings.ToUpper),
 		Cell: lipgloss.NewStyle().Padding(0, 1),
 		Selected: lipgloss.NewStyle().
 			Bold(true).
-			Foreground(mocha.Lavender),
+			Foreground(mocha.Lavender).
+			Background(mocha.Surface0),
 	}
+}
+
+// headerBarStyle styles the full-width brand and manager status bar.
+func headerBarStyle() lipgloss.Style {
+	return lipgloss.NewStyle().
+		Foreground(mocha.Subtext1).
+		Background(mocha.Mantle)
+}
+
+// tabPillStyle styles an active or inactive tab pill.
+func tabPillStyle(active bool) lipgloss.Style {
+	if active {
+		return lipgloss.NewStyle().
+			Bold(true).
+			Foreground(mocha.Crust).
+			Background(mocha.Lavender).
+			Padding(0, 1)
+	}
+	return lipgloss.NewStyle().
+		Foreground(mocha.Subtext1).
+		Background(mocha.Surface0).
+		Padding(0, 1)
+}
+
+// modalTitleStyle styles the title at the top of confirm, summary, and help
+// overlays.
+func modalTitleStyle() lipgloss.Style {
+	return lipgloss.NewStyle().
+		Bold(true).
+		Foreground(mocha.Lavender)
+}
+
+// codeBlockStyle styles command previews inside modal dialogs.
+func codeBlockStyle() lipgloss.Style {
+	return lipgloss.NewStyle().
+		Foreground(mocha.Text).
+		Background(mocha.Mantle).
+		Padding(0, 1)
+}
+
+// warningStyle highlights destructive or elevation warnings such as UAC.
+func warningStyle() lipgloss.Style {
+	return lipgloss.NewStyle().
+		Bold(true).
+		Foreground(mocha.Peach)
+}
+
+// noticeStyle styles the one-line scoped error strip.
+func noticeStyle() lipgloss.Style {
+	return lipgloss.NewStyle().
+		Foreground(mocha.Red).
+		Bold(true)
 }
 
 // inputStyles returns the Catppuccin styles shared by search and filter

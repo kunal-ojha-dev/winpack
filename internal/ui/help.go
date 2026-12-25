@@ -2,18 +2,17 @@ package ui
 
 import (
 	tea "charm.land/bubbletea/v2"
-	"charm.land/lipgloss/v2"
 )
 
-// helpOverlay renders the full keymap in a bordered box.
-func (m Model) helpOverlay() string {
-	body := "Keyboard shortcuts\n\n" + m.help.FullHelpView(m.keys.FullHelp()) +
-		"\n\n? / esc close"
+// helpOverlay renders the full keymap in a bordered modal box.
+func (m Model) helpOverlay(width int) string {
+	h := m.help
+	h.SetWidth(modalContentWidth(width))
+	body := modalTitleStyle().Render("Keyboard shortcuts") + "\n\n" +
+		h.FullHelpView(m.keys.FullHelp()) +
+		"\n\n" + renderWrappedPlain("? / esc close", modalContentWidth(width))
 
-	return lipgloss.NewStyle().
-		Border(lipgloss.RoundedBorder()).
-		Padding(0, 1).
-		Render(body)
+	return modalBoxStyle().Render(body)
 }
 
 // toggleHelp opens or closes the help overlay.

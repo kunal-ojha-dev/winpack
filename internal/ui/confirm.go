@@ -3,51 +3,64 @@ package ui
 import (
 	"strings"
 
-	"charm.land/lipgloss/v2"
-
 	"winpack/internal/pkgmgr"
 )
 
-// confirmView renders the confirmation box for one operation.
-func (m Model) confirmView() string {
+// confirmView renders the centered confirmation box for one operation.
+func (m Model) confirmView(width int) string {
 	if m.confirm == nil {
 		return ""
 	}
 
-	body := "Run this command?\n\n" + m.confirm.Command() + "\n"
-	if m.confirm.UseElevation {
-		body += "\nThis will prompt for administrator rights (UAC).\n"
-	}
-	body += "\ny / enter run    esc cancel"
+	contentWidth := modalContentWidth(width)
+	codeWidth := max(contentWidth-2, 1)
 
-	return lipgloss.NewStyle().
-		Border(lipgloss.RoundedBorder()).
-		Padding(0, 1).
-		Render(body)
+	op := *m.confirm
+	var b strings.Builder
+	b.WriteString(modalTitleStyle().Render("Confirm " + op.Kind.String()))
+	b.WriteString("\n\n")
+	b.WriteString(renderWrappedPlain("Run this command?", contentWidth))
+	b.WriteString("\n")
+	b.WriteString(renderWrapped(codeBlockStyle(), op.Command(), codeWidth))
+	b.WriteString("\n")
+	if op.UseElevation {
+		b.WriteString("\n")
+		b.WriteString(renderWrapped(warningStyle(), "This will prompt for administrator rights (UAC).", contentWidth))
+		b.WriteString("\n")
+	}
+	b.WriteString("\n")
+	b.WriteString(renderWrappedPlain("y / enter run    esc cancel", contentWidth))
+
+	return modalBoxStyle().Render(b.String())
 }
 
 // summaryView renders the per-manager bulk upgrade outcome overlay.
-func (m Model) summaryView() string {
+func (m Model) summaryView(width int) string {
+	contentWidth := modalContentWidth(width)
 	var b strings.Builder
-	b.WriteString("Bulk upgrade\n\n")
+	b.WriteString(modalTitleStyle().Render("Bulk upgrade"))
+	b.WriteString("\n\n")
 
+	outcomes := make([]string, 0, len(m.summary))
 	for _, outcome := range m.summary {
 		switch {
 		case outcome.Skipped:
-			b.WriteString(outcome.Manager + ": skipped (not supported)\n")
+			outcomes = append(outcomes, outcome.Manager+": skipped (not supported)")
 		case outcome.Err != nil:
-			b.WriteString(outcome.Manager + ": failed: " + outcome.Err.Error() + "\n")
+			outcomes = append(outcomes, outcome.Manager+": failed: "+outcome.Err.Error())
 		default:
-			b.WriteString(outcome.Manager + ": upgraded\n")
+			outcomes = append(outcomes, outcome.Manager+": upgraded")
 		}
 	}
+	if len(outcomes) > 0 {
+		b.WriteString(renderWrappedPlain(strings.Join(outcomes, "\n"), contentWidth))
+		b.WriteString("\n")
+	}
 
-	b.WriteString("\nenter / esc close")
+	b.WriteString("\n")
+	b.WriteString(renderWrappedPlain("enter / esc close", contentWidth))
 
-	return lipgloss.NewStyle().
-		Border(lipgloss.RoundedBorder()).
-		Padding(0, 1).
-		Render(b.String())
+	return modalBoxStyle().Render(b.String())
 }
 
 // openConfirm stores op until the user accepts or dismisses it.

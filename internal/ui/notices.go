@@ -44,19 +44,17 @@ func (m Model) activeErrors() []error {
 	return errs
 }
 
-// noticeView renders the active notices. It returns an empty string when
-// there is nothing to report.
-func (m Model) noticeView() string {
+// noticeText renders the active notices as one plain line. It returns an
+// empty string when there is nothing to report.
+func (m Model) noticeText() string {
 	errs := m.activeErrors()
 	if len(errs) == 0 {
 		return ""
 	}
 
-	var b strings.Builder
+	parts := make([]string, 0, len(errs))
 	for _, err := range errs {
-		b.WriteString("error: ")
-		b.WriteString(err.Error())
-		b.WriteString("\n")
+		parts = append(parts, strings.Join(strings.Fields(err.Error()), " "))
 	}
-	return b.String()
+	return "! " + strings.Join(parts, "   ")
 }

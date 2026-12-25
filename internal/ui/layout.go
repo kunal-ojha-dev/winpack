@@ -241,7 +241,7 @@ func standardLayout(width, height int, bp Breakpoint, command, notice bool) Layo
 	}
 
 	if bp == BreakpointWide {
-		detailsWidth := max(minDetailsWidth, min(maxDetailsWidth, width*detailsPercent/100))
+		detailsWidth := max(minDetailsWidth, min(maxDetailsWidth, (width*detailsPercent+99)/100))
 		if detailsWidth >= width {
 			detailsWidth = max(width-1, 0)
 		}
@@ -368,19 +368,6 @@ func paneTopBorder(title string, width int, borderColor, titleColor color.Color)
 	return borderStyle.Render(border.TopLeft+border.Top+" ") +
 		lipgloss.NewStyle().Foreground(titleColor).Bold(true).Render(renderedTitle) +
 		borderStyle.Render(" "+strings.Repeat(border.Top, fill)+border.TopRight)
-}
-
-// clipLines trims rendered content to max lines so tiny terminals never scroll
-// or overflow, regardless of overlays, errors, or wrapped content.
-func clipLines(content string, limit int) string {
-	if limit < 1 {
-		limit = 1
-	}
-	lines := strings.Split(content, "\n")
-	if len(lines) <= limit {
-		return content
-	}
-	return strings.Join(lines[:limit], "\n")
 }
 
 // state classifies the current view for explicit loading/empty/error/ready
