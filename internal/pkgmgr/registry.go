@@ -3,7 +3,6 @@ package pkgmgr
 import (
 	"context"
 	"errors"
-	"fmt"
 	"sort"
 	"sync"
 	"time"
@@ -92,7 +91,7 @@ func availableFromTimeout(ctx context.Context, managers []Manager, timeout time.
 				if errors.Is(err, runner.ErrNotFound) {
 					return nil
 				}
-				results[i].err = fmt.Errorf("%s: %w", manager.Name(), err)
+				results[i].err = &ManagerError{Manager: manager.Name(), Err: err}
 				return nil
 			}
 			results[i].detected = &Detected{Manager: manager, Info: info}
@@ -174,7 +173,7 @@ func loadAll(
 			mu.Lock()
 			defer mu.Unlock()
 			if err != nil {
-				errs = append(errs, fmt.Errorf("%s: %w", manager.Name(), err))
+				errs = append(errs, &ManagerError{Manager: manager.Name(), Err: err})
 				return nil
 			}
 			packages = append(packages, pkgs...)

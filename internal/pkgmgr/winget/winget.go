@@ -8,14 +8,31 @@ import (
 	"fmt"
 	"io"
 	"strings"
+	"time"
 
 	"winpack/internal/pkgmgr"
 	"winpack/internal/runner"
 )
 
-// noApplicationsFoundExit is winget's APPINSTALLER_CLI_ERROR_NO_APPLICATIONS_FOUND
-// (0x8A150014) returned by a search that matched nothing.
-const noApplicationsFoundExit = -1978335212
+const (
+	// noApplicationsFoundExit is winget's APPINSTALLER_CLI_ERROR_NO_APPLICATIONS_FOUND
+	// (0x8A150014) returned by a search that matched nothing.
+	noApplicationsFoundExit = 0x8A150014
+	// internalErrorExit is winget's APPINSTALLER_CLI_ERROR_INTERNAL_ERROR
+	// (0x8A150001). It is a transient failure that often leaves no output.
+	internalErrorExit = 0x8A150001
+	// readRetries is how many times a read command is retried after a
+	// transient internal error.
+	readRetries = 2
+	// retryBackoff is the delay before the first retry; each further retry
+	// doubles it.
+	retryBackoff = 200 * time.Millisecond
+)
+
+// wingetGate serializes winget.exe invocations across every winget-backed
+// manager (winget, store). Concurrent launches can fail transiently with
+// 0x8A150001.
+var wingetGate = make(chan struct{}, 1)
 
 // noApplicationsFoundText is the message winget writes for an empty search.
 const noApplicationsFoundText = "no package found matching input criteria"
@@ -233,11 +250,14 @@ func (m *manager) write(ctx context.Context, kind pkgmgr.OpKind, pkg pkgmgr.Pack
 
 func (m *manager) writeArgs(ctx context.Context, kind pkgmgr.OpKind, args []string, out io.Writer) error {
 	name := m.managerName()
-	res, err := m.run(ctx, runner.Spec{Name: source, Args: args}, out)
+	res, err := m.runGated(ctx, runner.Spec{Name: source, Args: args}, out)
 	if err != nil {
-		return fmt.Errorf("%s %s: %w", name, kind, err)
+		return fmt.Errorf("%s %s: %w", name, kind, describeExitError(res, err))
 	}
 	if res.ExitCode != 0 {
+		if res.ExitCode == internalErrorExit {
+			return fmt.Errorf("%s %s: %w", name, kind, &exitError{code: res.ExitCode})
+		}
 		return fmt.Errorf("%s %s: exit code %d", name, kind, res.ExitCode)
 	}
 	return nil
@@ -249,9 +269,88 @@ var (
 )
 
 func (m *manager) output(ctx context.Context, args ...string) (runner.Result, []byte, error) {
-	var out bytes.Buffer
-	res, err := m.run(ctx, runner.Spec{Name: source, Args: args}, &out)
-	return res, out.Bytes(), err
+	spec := runner.Spec{Name: source, Args: args}
+	for attempt := 0; ; attempt++ {
+		var out bytes.Buffer
+		res, err := m.runGated(ctx, spec, &out)
+		data := out.Bytes()
+		if err == nil {
+			return res, data, nil
+		}
+		if ctxErr := ctx.Err(); ctxErr != nil {
+			return res, data, fmt.Errorf("run %s: %w", source, ctxErr)
+		}
+		if !isTransientInternal(res, err) || attempt >= readRetries {
+			return res, data, describeExitError(res, err)
+		}
+		if err := waitRetry(ctx, retryBackoff<<attempt); err != nil {
+			return res, data, err
+		}
+	}
+}
+
+// runGated waits for exclusive access to winget.exe, honouring ctx, then runs
+// one invocation. Writes and reads share the gate so winget never runs two
+// instances from winpack at once.
+func (m *manager) runGated(ctx context.Context, spec runner.Spec, out io.Writer) (runner.Result, error) {
+	if err := ctx.Err(); err != nil {
+		return runner.Result{ExitCode: -1}, fmt.Errorf("run %s: %w", spec.Name, err)
+	}
+	select {
+	case wingetGate <- struct{}{}:
+		defer func() { <-wingetGate }()
+	case <-ctx.Done():
+		return runner.Result{ExitCode: -1}, fmt.Errorf("run %s: %w", spec.Name, ctx.Err())
+	}
+	return m.run(ctx, spec, out)
+}
+
+// isTransientInternal reports whether a failed read hit winget's transient
+// internal error. Cancellation and deadlines are never retried.
+func isTransientInternal(res runner.Result, err error) bool {
+	if err == nil || res.ExitCode != internalErrorExit {
+		return false
+	}
+	return !errors.Is(err, context.Canceled) && !errors.Is(err, context.DeadlineExceeded)
+}
+
+// waitRetry sleeps for delay unless ctx ends first.
+func waitRetry(ctx context.Context, delay time.Duration) error {
+	timer := time.NewTimer(delay)
+	defer timer.Stop()
+	select {
+	case <-ctx.Done():
+		return fmt.Errorf("run %s: %w", source, ctx.Err())
+	case <-timer.C:
+		return nil
+	}
+}
+
+// exitError replaces a raw winget exit status with a readable description
+// while still unwrapping the original error.
+type exitError struct {
+	code int
+	err  error
+}
+
+// Error implements error.
+func (e *exitError) Error() string {
+	return fmt.Sprintf("internal error (0x%08X)", uint32(e.code))
+}
+
+// Unwrap exposes the underlying runner error for errors.Is and errors.As.
+func (e *exitError) Unwrap() error { return e.err }
+
+// describeExitError maps the transient winget internal error to a readable
+// error; every other failure keeps its original text.
+func describeExitError(res runner.Result, err error) error {
+	if err == nil || res.ExitCode != internalErrorExit {
+		return err
+	}
+	if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
+		return err
+	}
+	return &exitError{code: res.ExitCode, err: err}
 }
 
 // isNoMatchSearch reports whether a failed winget search simply matched

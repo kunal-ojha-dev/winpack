@@ -73,8 +73,11 @@ and duplicate names.
    `ManagersMsg`.
 2. Tab data loads through `pkgmgr.InstalledAll`, `SearchAll`, and `UpdatesAll`.
    Each manager runs concurrently via `errgroup.WithContext` with its own 90 s
-   timeout; failures become per-manager errors while healthy results survive.
-   Results are sorted by source then name and deduplicated by key.
+   timeout; failures become `pkgmgr.ManagerError` values (manager name plus
+   wrapped cause) while healthy results survive. Results are sorted by source
+   then name and deduplicated by key. The UI merges fresh rows from successful
+   managers with previous rows from failed managers, so a partial failure never
+   collapses the table to one manager's rows.
 3. Messages are typed structs in `ui` (`InstalledMsg`, `SearchResultsMsg`,
    `UpdatesMsg`, `LineMsg`, `DoneMsg`, `BulkDoneMsg`). There is no stringly
    typed routing.
@@ -98,9 +101,14 @@ and duplicate names.
 Pressing `i`, `x`, or `u` builds an `Op` through `ArgBuilder.ArgsFor` and opens
 a confirmation overlay. Accepting enqueues it; only one operation runs at a
 time. `esc` cancels the active context but the next queued operation waits for
-`OpDoneMsg`, so operations never overlap. Every completion refreshes the
-Installed list, even after cancellation or failure, because a partial write
-can still change system state.
+`OpDoneMsg`, so operations never overlap. Every completion marks Installed
+stale and Updates unloaded, refreshes the active tab, and reloads Installed
+when that tab is visited, even after cancellation or failure, because a partial
+write can still change system state.
+
+Winget-backed managers serialize all `winget.exe` invocations and retry read
+commands twice on winget's transient internal error (`0x8A150001`); writes are
+never retried. Persistent failures surface as readable manager errors.
 
 `U` starts a bulk upgrade when idle. Each manager implementing `BulkUpgrader`
 runs sequentially, streamed line-by-line into the log pane, and failures are

@@ -12,7 +12,7 @@ import (
 
 // wingetNoResultsExit is the exit code winget returns when a search matches no
 // applications (0x8A150014, APPINSTALLER_CLI_ERROR_NO_APPLICATIONS_FOUND).
-const wingetNoResultsExit = -1978335212
+const wingetNoResultsExit = 0x8A150014
 
 func TestSearchNoResultsIsEmpty(t *testing.T) {
 	output := readFixture(t, "testdata/search_no_results.txt")
@@ -28,6 +28,24 @@ func TestSearchNoResultsIsEmpty(t *testing.T) {
 	pkgs, err := m.Search(context.Background(), "definitely-nonexistent")
 	if err != nil {
 		t.Fatalf("no-match search should not error: %v", err)
+	}
+	if len(pkgs) != 0 {
+		t.Fatalf("no-match search returned rows: %+v", pkgs)
+	}
+}
+
+func TestSearchNoResultsExitCodeAloneIsEmpty(t *testing.T) {
+	boom := errors.New("exit status 0x8a150014")
+	m := &manager{
+		run: func(context.Context, runner.Spec, io.Writer) (runner.Result, error) {
+			return runner.Result{ExitCode: wingetNoResultsExit}, boom
+		},
+		lookPath: runner.LookPath,
+	}
+
+	pkgs, err := m.Search(context.Background(), "definitely-nonexistent")
+	if err != nil {
+		t.Fatalf("no-match exit code should not error: %v", err)
 	}
 	if len(pkgs) != 0 {
 		t.Fatalf("no-match search returned rows: %+v", pkgs)

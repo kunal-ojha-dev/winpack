@@ -92,6 +92,23 @@ legacy multi-line `error:` format is gone.
   shows `No updates found. Press r to check again.` without a notice strip.
   Managers treat CLI "no matches" output as an empty success; cancellation and
   unrelated failures still produce errors.
+- Partial load failures keep the previous rows from managers that failed and
+  merge fresh rows from managers that succeeded. Only an all-success empty load
+  clears the table; unattributed errors conservatively keep previous rows.
+- Every completed write marks Installed stale and Updates unloaded, then
+  refreshes the active tab even after cancellation or failure. Switching back to
+  Installed or Updates starts the needed load automatically and cancels any
+  other tab's in-flight load, so the installed list reloads after writes made
+  from Search or Updates.
+
+## Winget resilience
+
+Winget-backed managers (`winget` and `store`) serialize every `winget.exe`
+invocation in-process so concurrent loads, detection, and writes never overlap.
+Read commands retry winget's transient internal error (`0x8A150001`) twice with
+short context-aware backoff; writes are never retried. A persistent transient
+failure maps to `winget: internal error (0x8A150001)` (or `store: ...`) while
+still wrapping the original error for `errors.Is`/`errors.As`.
 
 ## Modals
 

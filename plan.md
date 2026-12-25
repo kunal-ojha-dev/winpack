@@ -873,3 +873,19 @@ func TestAllWriteArgsAreNonInteractive(t *testing.T) {
 - [x] **Step 2: Run** all gates: `gofmt -l .`, `go vet ./...`, `golangci-lint run`, `go test ./...`.
 - [x] **Step 3: Preview** wide/medium/narrow/compact renders and verify Search no-match/Updates behavior.
 - [x] **Step 4: Update** the work report and commit `docs: document ui layout and catppuccin palette`.
+
+### Task 34: Winget read resilience and installed-list refresh
+
+**Files:**
+- Modify: `internal/pkgmgr/errors.go`, `internal/pkgmgr/registry.go`, `internal/pkgmgr/winget/winget.go`
+- Modify: `internal/ui/app.go`, `internal/ui/queue.go`
+- Create: `internal/pkgmgr/manager_error_test.go`, `internal/pkgmgr/winget/resilience_test.go`, `internal/ui/refresh_test.go`
+- Modify: `internal/pkgmgr/winget/search_test.go`
+
+**Interfaces:** `pkgmgr.ManagerError` attributes load/detect errors to a manager; winget reads retry transient internal error `0x8A150001` behind an in-process gate while writes never retry; UI merges partial load rows per manager; writes mark Installed stale and tab switches auto-load stale tabs.
+
+- [x] **Step 1: Write failing tests** for winget retry/read-only/gate/readable error mapping, `ManagerError` attribution, partial-failure row preservation, post-write Installed reload, and tab-switch load replacement.
+- [x] **Step 2: Run** `go test ./internal/pkgmgr ./internal/pkgmgr/winget ./internal/ui` — FAIL.
+- [x] **Step 3: Implement** the manager gate/retry and error attribution, per-manager row merge, stale-tab tracking, and auto-load on tab switch.
+- [x] **Step 4: Run** all gates — PASS.
+- [x] **Step 5: Commit** `fix: retry transient winget errors and keep installed rows fresh`.

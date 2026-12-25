@@ -157,17 +157,17 @@ func (m *Model) applyBulkDone(msg BulkDoneMsg) tea.Cmd {
 // refreshAfterWrite reloads the active tab after a write. On Search it re-runs
 // the last query so the displayed results match the system again.
 func (m *Model) refreshAfterWrite() tea.Cmd {
+	m.installedStale = true
+	m.updatesLoaded = false
 	if len(m.managers) == 0 {
 		return nil
 	}
 	if m.tab == TabSearch && m.lastQuery != "" {
-		m.updatesLoaded = false
 		return m.startSearch(m.lastQuery)
 	}
 	if m.tab == TabUpdates {
 		return m.startUpdates()
 	}
-	m.updatesLoaded = false
 	return m.startInstalled()
 }
 

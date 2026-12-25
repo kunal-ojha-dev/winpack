@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"sort"
 	"strings"
 
 	"charm.land/bubbles/v2/help"
@@ -57,16 +58,18 @@ type Model struct {
 
 	// loadCancel stops the in-flight tab load; loadGen invalidates its late
 	// message so cancelled or superseded loads cannot overwrite newer state.
-	loadCancel    context.CancelFunc
-	loadGen       int
-	packages      []pkgmgr.Package
-	results       []pkgmgr.Package
-	updates       []pkgmgr.Package
-	loadErrs      [3][]error
-	errorLog      [3][]string
-	updatesLoaded bool
-	searched      bool
-	lastQuery     string
+	loadCancel     context.CancelFunc
+	loadGen        int
+	loadTab        Tab
+	packages       []pkgmgr.Package
+	results        []pkgmgr.Package
+	updates        []pkgmgr.Package
+	loadErrs       [3][]error
+	errorLog       [3][]string
+	installedStale bool
+	updatesLoaded  bool
+	searched       bool
+	lastQuery      string
 
 	queue       []pkgmgr.Op
 	confirm     *pkgmgr.Op
@@ -85,18 +88,19 @@ type Model struct {
 // pkgmgr.Register before running the program so Init can detect them.
 func New() Model {
 	m := Model{
-		log:         viewport.New(viewport.WithWidth(80), viewport.WithHeight(4)),
-		status:      "starting…",
-		table:       newTable(),
-		search:      newSearch(),
-		filterInput: newFilter(),
-		spinner:     spinner.New(spinner.WithSpinner(spinner.Dot), spinner.WithStyle(spinnerStyle())),
-		keys:        DefaultKeyMap(),
-		help:        help.New(),
-		catalog:     managerCatalog(pkgmgr.All()),
-		managerInfo: make(map[string]pkgmgr.Info),
-		width:       80,
-		height:      24,
+		log:            viewport.New(viewport.WithWidth(80), viewport.WithHeight(4)),
+		status:         "starting…",
+		table:          newTable(),
+		search:         newSearch(),
+		filterInput:    newFilter(),
+		spinner:        spinner.New(spinner.WithSpinner(spinner.Dot), spinner.WithStyle(spinnerStyle())),
+		keys:           DefaultKeyMap(),
+		help:           help.New(),
+		catalog:        managerCatalog(pkgmgr.All()),
+		managerInfo:    make(map[string]pkgmgr.Info),
+		installedStale: true,
+		width:          80,
+		height:         24,
 	}
 	m.search.Blur()
 	m.filterInput.Blur()
@@ -323,8 +327,7 @@ func (m Model) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		m.refreshTable()
 		focus := m.applyFocus()
 
-		if m.tab == TabUpdates && !m.updatesLoaded && len(m.managers) > 0 && !m.loading {
-			load := m.startUpdates()
+		if load := m.autoLoadForTab(); load != nil {
 			return m, tea.Batch(focus, load)
 		}
 		return m, focus
@@ -461,6 +464,8 @@ func (m Model) applyManagers(msg ManagersMsg) (tea.Model, tea.Cmd) {
 		return m, nil
 	}
 
+	m.installedStale = true
+	m.updatesLoaded = false
 	m.applyFocus()
 	if m.tab == TabUpdates {
 		cmd := m.startUpdates()
@@ -468,6 +473,25 @@ func (m Model) applyManagers(msg ManagersMsg) (tea.Model, tea.Cmd) {
 	}
 	cmd := m.startInstalled()
 	return m, cmd
+}
+
+// autoLoadForTab starts a load when the active tab needs data and is not
+// already the tab currently loading. beginLoad cancels any other tab's load.
+func (m *Model) autoLoadForTab() tea.Cmd {
+	if len(m.managers) == 0 || (m.loading && m.loadTab == m.tab) {
+		return nil
+	}
+	switch m.tab {
+	case TabInstalled:
+		if m.installedStale {
+			return m.startInstalled()
+		}
+	case TabUpdates:
+		if !m.updatesLoaded {
+			return m.startUpdates()
+		}
+	}
+	return nil
 }
 
 func (m *Model) applyFocus() tea.Cmd {
@@ -507,6 +531,7 @@ func (m *Model) beginLoad(tab Tab, status string) (context.Context, int) {
 	gen := m.loadGen
 	ctx, cancel := context.WithCancel(context.Background())
 	m.loadCancel = cancel
+	m.loadTab = tab
 	m.loading = true
 	m.status = status
 
@@ -531,11 +556,69 @@ func (m Model) isStaleLoad(gen int) bool {
 	return gen != 0 && gen != m.loadGen
 }
 
-// shouldReplaceRows reports whether a load result should replace the visible
-// rows. A total failure (empty result plus errors) keeps the previous rows so
-// a transient CLI or parser error does not blank the table.
-func shouldReplaceRows(pkgs []pkgmgr.Package, errs []error) bool {
-	return len(errs) == 0 || len(pkgs) > 0
+// failedManagers extracts the sources named by ManagerError values in errs.
+// unknown reports whether any error could not be attributed to a manager.
+func failedManagers(errs []error) (map[string]struct{}, bool) {
+	failed := make(map[string]struct{}, len(errs))
+	unknown := false
+	for _, err := range errs {
+		var managerErr *pkgmgr.ManagerError
+		if errors.As(err, &managerErr) && managerErr.Manager != "" {
+			failed[managerErr.Manager] = struct{}{}
+			continue
+		}
+		unknown = true
+	}
+	return failed, unknown
+}
+
+// mergeRows combines fresh rows from successful managers with previous rows
+// from failed managers. A load with no errors replaces rows completely; an
+// unattributed error conservatively keeps any previous row the fresh result
+// did not replace.
+func mergeRows(previous, fresh []pkgmgr.Package, errs []error) []pkgmgr.Package {
+	if len(errs) == 0 {
+		return fresh
+	}
+	failed, unknown := failedManagers(errs)
+	rows := make([]pkgmgr.Package, 0, len(fresh)+len(previous))
+	seen := make(map[string]struct{}, len(fresh)+len(previous))
+	for _, pkg := range fresh {
+		key := pkg.Key()
+		if _, dup := seen[key]; dup {
+			continue
+		}
+		seen[key] = struct{}{}
+		rows = append(rows, pkg)
+	}
+	for _, pkg := range previous {
+		_, failedSource := failed[pkg.Source]
+		if !failedSource && !unknown {
+			continue
+		}
+		key := pkg.Key()
+		if _, dup := seen[key]; dup {
+			continue
+		}
+		seen[key] = struct{}{}
+		rows = append(rows, pkg)
+	}
+	sort.SliceStable(rows, func(i, j int) bool {
+		if rows[i].Source != rows[j].Source {
+			return rows[i].Source < rows[j].Source
+		}
+		if rows[i].Name != rows[j].Name {
+			return rows[i].Name < rows[j].Name
+		}
+		if rows[i].ID != rows[j].ID {
+			return rows[i].ID < rows[j].ID
+		}
+		if rows[i].Version != rows[j].Version {
+			return rows[i].Version < rows[j].Version
+		}
+		return rows[i].Latest < rows[j].Latest
+	})
+	return rows
 }
 
 func (m *Model) applyInstalled(msg InstalledMsg) {
@@ -543,12 +626,15 @@ func (m *Model) applyInstalled(msg InstalledMsg) {
 		return
 	}
 	m.finishLoad(TabInstalled, msg.Errs, "some managers failed")
-	if msg.Packages != nil && shouldReplaceRows(msg.Packages, msg.Errs) {
-		m.packages = msg.Packages
+	if msg.Packages != nil {
+		m.packages = mergeRows(m.packages, msg.Packages, msg.Errs)
 	}
 	m.refreshTable()
 	if len(msg.Errs) == 0 {
+		m.installedStale = false
 		m.status = fmt.Sprintf("%d packages installed", len(m.packages))
+	} else {
+		m.installedStale = true
 	}
 }
 
@@ -559,8 +645,8 @@ func (m *Model) applySearch(msg SearchResultsMsg) {
 	m.finishLoad(TabSearch, msg.Errs, "some managers failed")
 	m.searched = true
 	m.lastQuery = msg.Query
-	if msg.Packages != nil && shouldReplaceRows(msg.Packages, msg.Errs) {
-		m.results = msg.Packages
+	if msg.Packages != nil {
+		m.results = mergeRows(m.results, msg.Packages, msg.Errs)
 	}
 	m.refreshTable()
 	if len(msg.Errs) == 0 {
@@ -573,14 +659,14 @@ func (m *Model) applyUpdates(msg UpdatesMsg) {
 		return
 	}
 	m.finishLoad(TabUpdates, msg.Errs, "some managers failed")
-	if msg.Packages != nil && shouldReplaceRows(msg.Packages, msg.Errs) {
+	if msg.Packages != nil {
 		filtered := make([]pkgmgr.Package, 0, len(msg.Packages))
 		for _, pkg := range msg.Packages {
 			if pkg.Outdated {
 				filtered = append(filtered, pkg)
 			}
 		}
-		m.updates = filtered
+		m.updates = mergeRows(m.updates, filtered, msg.Errs)
 	}
 	if len(msg.Errs) == 0 {
 		m.updatesLoaded = true
