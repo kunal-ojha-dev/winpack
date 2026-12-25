@@ -60,7 +60,7 @@ type Model struct {
 	packages      []pkgmgr.Package
 	results       []pkgmgr.Package
 	updates       []pkgmgr.Package
-	errs          []error
+	loadErrs      [3][]error
 	updatesLoaded bool
 	searched      bool
 	lastQuery     string
@@ -224,11 +224,8 @@ func (m Model) View() tea.View {
 		b.WriteString("\n")
 	}
 
-	for _, err := range m.errs {
-		b.WriteString("error: " + err.Error() + "\n")
-	}
-	if m.err != nil {
-		b.WriteString("error: " + m.err.Error() + "\n")
+	if notice := m.noticeView(); notice != "" {
+		b.WriteString(notice)
 	}
 
 	if m.height >= minLogTerminalHeight && logH > 0 && len(m.lines) > 0 {
@@ -380,6 +377,10 @@ func (m Model) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		}
 		return m, nil
 	}
+
+	// Any key is a new user action; a previous operation's failure notice
+	// should not linger over the next screen.
+	m.err = nil
 
 	if m.showSummary {
 		switch msg.String() {
@@ -558,7 +559,10 @@ func (m Model) applyManagers(msg ManagersMsg) (tea.Model, tea.Cmd) {
 	for _, detected := range msg.Detected {
 		m.managers = append(m.managers, detected.Manager)
 	}
-	m.errs = append([]error(nil), msg.Errs...)
+	m.setTabErrors(TabInstalled, msg.Errs)
+	for _, err := range msg.Errs {
+		m.appendLine("detect: " + err.Error())
+	}
 	m.refreshTable()
 
 	if len(m.managers) == 0 {
@@ -586,26 +590,28 @@ func (m *Model) applyFocus() tea.Cmd {
 }
 
 func (m *Model) startInstalled() tea.Cmd {
-	ctx, gen := m.beginLoad("loading installed packages…")
+	ctx, gen := m.beginLoad(TabInstalled, "loading installed packages…")
 	return tea.Batch(m.spinner.Tick, loadInstalledCmd(ctx, m.managers, gen))
 }
 
 func (m *Model) startSearch(query string) tea.Cmd {
-	ctx, gen := m.beginLoad("searching for " + query + "…")
+	ctx, gen := m.beginLoad(TabSearch, "searching for "+query+"…")
 	return tea.Batch(m.spinner.Tick, searchCmd(ctx, m.managers, query, gen))
 }
 
 func (m *Model) startUpdates() tea.Cmd {
-	ctx, gen := m.beginLoad("checking for updates…")
+	ctx, gen := m.beginLoad(TabUpdates, "checking for updates…")
 	return tea.Batch(m.spinner.Tick, loadUpdatesCmd(ctx, m.managers, gen))
 }
 
 // beginLoad replaces any in-flight load and returns its cancellable context
-// and generation token.
-func (m *Model) beginLoad(status string) (context.Context, int) {
+// and generation token. The tab's previous errors are dropped so a retry does
+// not render stale warnings while the new load runs.
+func (m *Model) beginLoad(tab Tab, status string) (context.Context, int) {
 	if m.loadCancel != nil {
 		m.loadCancel()
 	}
+	m.clearTabErrors(tab)
 	m.loadGen++
 	gen := m.loadGen
 	ctx, cancel := context.WithCancel(context.Background())
@@ -645,7 +651,7 @@ func (m *Model) applyInstalled(msg InstalledMsg) {
 	if m.isStaleLoad(msg.gen) {
 		return
 	}
-	m.finishLoad(msg.Errs, "some managers failed")
+	m.finishLoad(TabInstalled, msg.Errs, "some managers failed")
 	if msg.Packages != nil && shouldReplaceRows(msg.Packages, msg.Errs) {
 		m.packages = msg.Packages
 	}
@@ -659,7 +665,7 @@ func (m *Model) applySearch(msg SearchResultsMsg) {
 	if m.isStaleLoad(msg.gen) {
 		return
 	}
-	m.finishLoad(msg.Errs, "some managers failed")
+	m.finishLoad(TabSearch, msg.Errs, "some managers failed")
 	m.searched = true
 	m.lastQuery = msg.Query
 	if msg.Packages != nil && shouldReplaceRows(msg.Packages, msg.Errs) {
@@ -675,7 +681,7 @@ func (m *Model) applyUpdates(msg UpdatesMsg) {
 	if m.isStaleLoad(msg.gen) {
 		return
 	}
-	m.finishLoad(msg.Errs, "some managers failed")
+	m.finishLoad(TabUpdates, msg.Errs, "some managers failed")
 	if msg.Packages != nil && shouldReplaceRows(msg.Packages, msg.Errs) {
 		filtered := make([]pkgmgr.Package, 0, len(msg.Packages))
 		for _, pkg := range msg.Packages {
@@ -692,12 +698,12 @@ func (m *Model) applyUpdates(msg UpdatesMsg) {
 	m.refreshTable()
 }
 
-// finishLoad stops the spinner and records per-manager failures without
-// discarding the rows already on screen.
-func (m *Model) finishLoad(errs []error, failureStatus string) {
+// finishLoad stops the spinner and records per-manager failures for tab
+// without discarding the rows already on screen.
+func (m *Model) finishLoad(tab Tab, errs []error, failureStatus string) {
 	m.loading = false
 	m.loadCancel = nil
-	m.errs = errs
+	m.setTabErrors(tab, errs)
 	if len(errs) > 0 {
 		m.status = failureStatus
 	}
@@ -731,6 +737,7 @@ func (m *Model) resize(width, height int) {
 func (m *Model) finish(msg DoneMsg) {
 	m.running = false
 	m.cancel = nil
+	m.err = nil
 
 	switch {
 	case msg.Err == nil:

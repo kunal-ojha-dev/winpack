@@ -80,10 +80,7 @@ func (m Model) chromeLines() int {
 		}
 	}
 
-	lines += len(m.errs)
-	if m.err != nil {
-		lines++
-	}
+	lines += len(m.activeErrors())
 	return lines
 }
 
@@ -117,7 +114,7 @@ func (m Model) state() State {
 	if m.loading {
 		return StateLoading
 	}
-	if len(m.errs) > 0 || m.err != nil {
+	if len(m.activeErrors()) > 0 {
 		return StateError
 	}
 	return StateEmpty

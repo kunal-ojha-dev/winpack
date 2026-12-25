@@ -817,11 +817,11 @@ func TestAllWriteArgsAreNonInteractive(t *testing.T) {
 
 **Interfaces:** per-tab load errors are stored per tab and only rendered for the active tab; loading a tab clears that tab's previous errors; operation errors are transient notices.
 
-- [ ] **Step 1: Write failing tests** for stale errors disappearing on tab switch, per-tab error isolation, and clearing when a new load starts.
-- [ ] **Step 2: Run** `go test ./internal/ui` → FAIL.
-- [ ] **Step 3: Implement** tab-scoped error state and notice rendering.
-- [ ] **Step 4: Run** `go test ./internal/ui` → PASS.
-- [ ] **Step 5: Commit** `fix(ui): scope load warnings to the active tab`.
+- [x] **Step 1: Write failing tests** for stale errors disappearing on tab switch, per-tab error isolation, and clearing when a new load starts.
+- [x] **Step 2: Run** `go test ./internal/ui` → FAIL.
+- [x] **Step 3: Implement** tab-scoped error state and notice rendering.
+- [x] **Step 4: Run** `go test ./internal/ui` → PASS.
+- [x] **Step 5: Commit** `fix(ui): scope load warnings to the active tab`.
 
 ### Task 30: Catppuccin Mocha theme foundation
 

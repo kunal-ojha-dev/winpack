@@ -123,7 +123,7 @@ func TestCancelledLoadIgnoresLateResult(t *testing.T) {
 		Name: "Git", ID: "Git.Git", Source: "winget", Installed: true,
 	}}})
 
-	ctx, gen := m.beginLoad("loading installed packages…")
+	ctx, gen := m.beginLoad(TabInstalled, "loading installed packages…")
 	if ctx.Err() != nil {
 		t.Fatal("fresh load context should be live")
 	}
@@ -143,8 +143,8 @@ func TestCancelledLoadIgnoresLateResult(t *testing.T) {
 	// The late result must not clear newer state or surface a cancellation
 	// error as a failure.
 	m = apply(t, m, oldCmd())
-	if len(m.errs) != 0 {
-		t.Fatalf("late cancelled result set errors: %v", m.errs)
+	if len(m.activeErrors()) != 0 {
+		t.Fatalf("late cancelled result set errors: %v", m.activeErrors())
 	}
 	if strings.Contains(m.status, "failed") {
 		t.Fatalf("late cancelled result changed status to %q", m.status)
@@ -161,14 +161,14 @@ func TestStaleLoadDoesNotOverwriteNewerLoad(t *testing.T) {
 	m := New()
 	m.managers = []pkgmgr.Manager{taggedManager{name: "winget"}}
 
-	ctxOld, genOld := m.beginLoad("loading old")
+	ctxOld, genOld := m.beginLoad(TabInstalled, "loading old")
 	oldCmd := loadInstalledCmd(ctxOld, []pkgmgr.Manager{
 		taggedManager{name: "winget", installed: []pkgmgr.Package{{
 			Name: "Old", ID: "old", Source: "winget", Installed: true,
 		}}},
 	}, genOld)
 
-	ctxNew, genNew := m.beginLoad("loading new")
+	ctxNew, genNew := m.beginLoad(TabInstalled, "loading new")
 	newCmd := loadInstalledCmd(ctxNew, []pkgmgr.Manager{
 		taggedManager{name: "winget", installed: []pkgmgr.Package{{
 			Name: "New", ID: "new", Source: "winget", Installed: true,
@@ -265,12 +265,12 @@ func TestViewFitsTerminalHeightAcrossStates(t *testing.T) {
 		{"ready", baseReady},
 		{"loading", func() Model {
 			base := baseReady()
-			_, _ = base.beginLoad("loading")
+			_, _ = base.beginLoad(TabInstalled, "loading")
 			return base
 		}},
 		{"error", func() Model {
 			m := baseReady()
-			m.errs = []error{errors.New("boom"), errors.New("kaboom")}
+			m.setTabErrors(TabInstalled, []error{errors.New("boom"), errors.New("kaboom")})
 			return m
 		}},
 		{"confirm", func() Model {
