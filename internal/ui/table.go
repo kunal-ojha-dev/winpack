@@ -19,34 +19,54 @@ func newTable() table.Model {
 	return t
 }
 
-// tableColumns sizes Name, Version, Latest, and Source for the given terminal
-// width. Each column loses two cells to the default cell padding.
+// tableColumnPad is the horizontal padding each table cell style adds.
+const tableColumnPad = 2
+
+// tableColumns sizes the columns for the given table width. Each column loses
+// two cells to the cell padding. Narrow widths drop lower-priority columns
+// instead of squeezing every column into unreadable slivers.
 func tableColumns(width int) []table.Column {
 	if width < 1 {
 		width = 1
 	}
 
-	inner := width - 8
-	if inner < 4 {
-		inner = 4
-	}
-
-	name := inner * 42 / 100
-	version := inner * 20 / 100
-	latest := inner * 20 / 100
-	source := inner - name - version - latest
-
-	for _, w := range []*int{&name, &version, &latest, &source} {
-		if *w < 3 {
-			*w = 3
+	switch {
+	case width >= 48:
+		inner := width - 4*tableColumnPad
+		name := inner * 42 / 100
+		version := inner * 20 / 100
+		latest := inner * 20 / 100
+		source := inner - name - version - latest
+		return []table.Column{
+			{Title: "Name", Width: name},
+			{Title: "Version", Width: version},
+			{Title: "Latest", Width: latest},
+			{Title: "Source", Width: source},
 		}
-	}
-
-	return []table.Column{
-		{Title: "Name", Width: name},
-		{Title: "Version", Width: version},
-		{Title: "Latest", Width: latest},
-		{Title: "Source", Width: source},
+	case width >= 34:
+		inner := width - 3*tableColumnPad
+		name := inner * 44 / 100
+		version := inner * 26 / 100
+		latest := inner - name - version
+		return []table.Column{
+			{Title: "Name", Width: name},
+			{Title: "Version", Width: version},
+			{Title: "Latest", Width: latest},
+		}
+	case width >= 14:
+		inner := width - 2*tableColumnPad
+		name := inner * 45 / 100
+		latest := inner - name
+		return []table.Column{
+			{Title: "Name", Width: name},
+			{Title: "Latest", Width: latest},
+		}
+	default:
+		inner := width - tableColumnPad
+		if inner < 1 {
+			inner = 1
+		}
+		return []table.Column{{Title: "Name", Width: inner}}
 	}
 }
 

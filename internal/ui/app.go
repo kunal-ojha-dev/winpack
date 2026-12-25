@@ -183,9 +183,10 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 func (m Model) View() tea.View {
 	// Recompute body heights for the current chrome so state changes that do
 	// not send a WindowSizeMsg (tab switch, filter, overlay) cannot overflow.
-	tableH, logH := m.layout(m.width, m.height)
-	m.table.SetHeight(tableH)
-	m.log.SetHeight(logH)
+	lay := m.workspaceLayout()
+	logH := lay.ActivityContent().Height
+	m.table.SetHeight(max(lay.TableContent().Height, 1))
+	m.log.SetHeight(max(logH, 0))
 
 	var b strings.Builder
 
@@ -229,7 +230,7 @@ func (m Model) View() tea.View {
 		b.WriteString(notice)
 	}
 
-	if m.height >= minLogTerminalHeight && logH > 0 && len(m.lines) > 0 {
+	if logH > 0 && len(m.lines) > 0 {
 		b.WriteString(m.log.View())
 		b.WriteString("\n")
 	}
@@ -719,20 +720,22 @@ func (m *Model) resize(width, height int) {
 		w = 1
 	}
 
-	tableHeight, logHeight := m.layout(w, height)
-	m.log.SetWidth(w)
-	m.log.SetHeight(logHeight)
+	lay := m.workspaceLayout()
+	tableContent := lay.TableContent()
+	activityContent := lay.ActivityContent()
 
-	searchWidth := w - 3
-	if searchWidth < 1 {
-		searchWidth = 1
-	}
+	logWidth := max(activityContent.Width, 1)
+	m.log.SetWidth(logWidth)
+	m.log.SetHeight(max(activityContent.Height, 0))
 
+	searchWidth := max(lay.Command.Width-3, 1)
 	m.search.SetWidth(searchWidth)
 	m.help.SetWidth(w)
-	m.table.SetWidth(w)
-	m.table.SetHeight(tableHeight)
-	m.table.SetColumns(tableColumns(w))
+
+	tableWidth := max(tableContent.Width, 1)
+	m.table.SetWidth(tableWidth)
+	m.table.SetHeight(max(tableContent.Height, 1))
+	m.table.SetColumns(tableColumns(tableWidth))
 }
 
 func (m *Model) finish(msg DoneMsg) {

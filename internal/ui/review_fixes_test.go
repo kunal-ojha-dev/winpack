@@ -334,31 +334,41 @@ func TestViewFitsTerminalHeightAcrossStates(t *testing.T) {
 	}
 }
 
-func TestLayoutBudgetsChromeAndHidesLogWhenShort(t *testing.T) {
-	m := New()
-	m.managers = []pkgmgr.Manager{fakeManager{name: "winget"}}
+func TestWorkspaceLayoutBudgetsChromeStrips(t *testing.T) {
+	m := layoutTestModel()
 
-	tableH, logH := m.layout(80, 15)
-	if logH != 0 {
-		t.Fatalf("log should be hidden below %d rows, got height %d", minLogTerminalHeight, logH)
+	plain := m.workspaceLayout()
+	if plain.Breakpoint != BreakpointMedium {
+		t.Fatalf("default 80x24 breakpoint = %v, want medium", plain.Breakpoint)
 	}
-	if tableH+logH != 15-4 {
-		t.Fatalf("table+log = %d, want %d", tableH+logH, 15-4)
+	if plain.Command != (Rect{}) || plain.Notice != (Rect{}) {
+		t.Fatalf("plain workspace should have no strips: command=%+v notice=%+v", plain.Command, plain.Notice)
+	}
+	if plain.Table.Height+plain.Activity.Height != 21 {
+		t.Fatalf("plain body = %d, want 21", plain.Table.Height+plain.Activity.Height)
 	}
 
-	// Search input and filter lines are chrome that must come out of the
-	// table/log budget rather than overflowing the terminal.
-	plainTable, plainLog := m.layout(80, 24)
 	m.tab = TabSearch
-	searchTable, searchLog := m.layout(80, 24)
-	if searchTable+searchLog != plainTable+plainLog-1 {
-		t.Fatalf("search line not budgeted: plain=%d+%d search=%d+%d",
-			plainTable, plainLog, searchTable, searchLog)
+	search := m.workspaceLayout()
+	assertRect(t, "search command strip", search.Command, Rect{0, 2, 80, 1})
+	if search.Table.Height+search.Activity.Height != plain.Table.Height+plain.Activity.Height-1 {
+		t.Fatalf("search strip not budgeted: plain=%d search=%d",
+			plain.Table.Height+plain.Activity.Height, search.Table.Height+search.Activity.Height)
 	}
+
 	m.filterQuery = "git"
-	filterTable, filterLog := m.layout(80, 24)
-	if filterTable+filterLog != searchTable+searchLog-1 {
-		t.Fatalf("filter line not budgeted: search=%d+%d filter=%d+%d",
-			searchTable, searchLog, filterTable, filterLog)
+	filtered := m.workspaceLayout()
+	assertRect(t, "shared command strip", filtered.Command, search.Command)
+	if filtered.Table.Height+filtered.Activity.Height != search.Table.Height+search.Activity.Height {
+		t.Fatalf("filter reused the command strip but changed the body: search=%d filter=%d",
+			search.Table.Height+search.Activity.Height, filtered.Table.Height+filtered.Activity.Height)
+	}
+
+	m.setTabErrors(TabSearch, []error{errors.New("boom")})
+	noticed := m.workspaceLayout()
+	assertRect(t, "notice strip", noticed.Notice, Rect{0, 3, 80, 1})
+	if noticed.Table.Height+noticed.Activity.Height != filtered.Table.Height+filtered.Activity.Height-1 {
+		t.Fatalf("notice strip not budgeted: filtered=%d noticed=%d",
+			filtered.Table.Height+filtered.Activity.Height, noticed.Table.Height+noticed.Activity.Height)
 	}
 }

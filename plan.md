@@ -843,11 +843,11 @@ func TestAllWriteArgsAreNonInteractive(t *testing.T) {
 
 **Interfaces:** pure layout computation for compact/narrow/medium/wide breakpoints with exact rects; pure titled pane renderer; adaptive table columns.
 
-- [ ] **Step 1: Write failing tests** at 20×5 through 300×100 asserting bounds, breakpoint visibility, column fit, and pane borders/titles.
-- [ ] **Step 2: Run** `go test ./internal/ui` → FAIL.
-- [ ] **Step 3: Implement** the layout structs, pane renderer, and adaptive table columns.
-- [ ] **Step 4: Run** `go test ./internal/ui` → PASS.
-- [ ] **Step 5: Commit** `feat(ui): add responsive multi-pane layout`.
+- [x] **Step 1: Write failing tests** at 20×5 through 300×100 asserting bounds, breakpoint visibility, column fit, and pane borders/titles.
+- [x] **Step 2: Run** `go test ./internal/ui` → FAIL.
+- [x] **Step 3: Implement** the layout structs, pane renderer, and adaptive table columns.
+- [x] **Step 4: Run** `go test ./internal/ui` → PASS.
+- [x] **Step 5: Commit** `feat(ui): add responsive multi-pane layout`.
 
 ### Task 32: Render the workspace
 
