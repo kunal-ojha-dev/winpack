@@ -9,6 +9,7 @@ func newSearch() textinput.Model {
 	input.Prompt = "> "
 	input.Placeholder = "type a query, then press enter"
 	input.CharLimit = 128
+	input.SetStyles(inputStyles())
 
 	return input
 }

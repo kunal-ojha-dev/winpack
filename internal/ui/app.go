@@ -87,7 +87,7 @@ func New() Model {
 		table:       newTable(),
 		search:      newSearch(),
 		filterInput: newFilter(),
-		spinner:     spinner.New(spinner.WithSpinner(spinner.Dot)),
+		spinner:     spinner.New(spinner.WithSpinner(spinner.Dot), spinner.WithStyle(spinnerStyle())),
 		keys:        DefaultKeyMap(),
 		help:        help.New(),
 		width:       80,
@@ -96,6 +96,7 @@ func New() Model {
 	m.search.Blur()
 	m.filterInput.Blur()
 	m.table.Focus()
+	m.help.Styles = helpStyles()
 	m.help.SetWidth(80)
 	return m
 }

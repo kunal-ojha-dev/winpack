@@ -46,6 +46,7 @@ func newFilter() textinput.Model {
 	input.Prompt = "filter: "
 	input.Placeholder = "type to filter, enter apply, esc cancel"
 	input.CharLimit = 64
+	input.SetStyles(inputStyles())
 
 	return input
 }

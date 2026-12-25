@@ -14,6 +14,7 @@ func newTable() table.Model {
 		table.WithFocused(true),
 		table.WithHeight(10),
 		table.WithWidth(80),
+		table.WithStyles(tableStyles()),
 	)
 	return t
 }

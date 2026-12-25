@@ -830,11 +830,11 @@ func TestAllWriteArgsAreNonInteractive(t *testing.T) {
 
 **Interfaces:** palette constants/values for Mocha; semantic styles for header/tabs/footer, panes, table, inputs, notices, source badges, and modals.
 
-- [ ] **Step 1: Write failing tests** pinning palette values and source/status color mapping.
-- [ ] **Step 2: Run** `go test ./internal/ui` → FAIL.
-- [ ] **Step 3: Implement** the palette and styles; style table/textinput/spinner/help through their style structs.
-- [ ] **Step 4: Run** `go test ./internal/ui` → PASS.
-- [ ] **Step 5: Commit** `feat(ui): add catppuccin mocha theme`.
+- [x] **Step 1: Write failing tests** pinning palette values and source/status color mapping.
+- [x] **Step 2: Run** `go test ./internal/ui` → FAIL.
+- [x] **Step 3: Implement** the palette and styles; style table/textinput/spinner/help through their style structs.
+- [x] **Step 4: Run** `go test ./internal/ui` → PASS.
+- [x] **Step 5: Commit** `feat(ui): add catppuccin mocha theme`.
 
 ### Task 31: Responsive multi-pane layout engine
 
