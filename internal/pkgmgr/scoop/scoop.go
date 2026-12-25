@@ -4,6 +4,7 @@ package scoop
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"strings"
@@ -11,6 +12,9 @@ import (
 	"winpack/internal/pkgmgr"
 	"winpack/internal/runner"
 )
+
+// noMatchesText is the warning Scoop prints when a search has no matches.
+const noMatchesText = "no matches found"
 
 type runnerFunc func(context.Context, runner.Spec, io.Writer) (runner.Result, error)
 type lookPathFunc func(string) (string, error)
@@ -37,7 +41,7 @@ func (m *manager) Detect(ctx context.Context) (pkgmgr.Info, error) {
 		return pkgmgr.Info{}, err
 	}
 
-	data, err := m.output(ctx, "--version")
+	_, data, err := m.output(ctx, "--version")
 	if err != nil {
 		return pkgmgr.Info{}, err
 	}
@@ -47,7 +51,7 @@ func (m *manager) Detect(ctx context.Context) (pkgmgr.Info, error) {
 
 // Installed implements pkgmgr.Manager.
 func (m *manager) Installed(ctx context.Context) ([]pkgmgr.Package, error) {
-	data, err := m.output(ctx, "list")
+	_, data, err := m.output(ctx, "list")
 	if err != nil {
 		return nil, err
 	}
@@ -61,16 +65,22 @@ func (m *manager) Search(ctx context.Context, query string) ([]pkgmgr.Package, e
 	if query == "" {
 		return nil, nil
 	}
-	data, err := m.output(ctx, "search", query)
-	if err != nil {
-		return nil, err
+	res, data, err := m.output(ctx, "search", query)
+	if err != nil || res.ExitCode != 0 {
+		if isNoMatchSearch(res, data, err) {
+			return nil, nil
+		}
+		if err != nil {
+			return nil, err
+		}
+		return nil, fmt.Errorf("%s search: exit code %d", source, res.ExitCode)
 	}
 	return parseSearch(data)
 }
 
 // Updates implements pkgmgr.Manager.
 func (m *manager) Updates(ctx context.Context) ([]pkgmgr.Package, error) {
-	data, err := m.output(ctx, "status")
+	_, data, err := m.output(ctx, "status")
 	if err != nil {
 		return nil, err
 	}
@@ -118,10 +128,18 @@ var (
 	_ pkgmgr.BulkUpgrader = (*manager)(nil)
 )
 
-func (m *manager) output(ctx context.Context, args ...string) ([]byte, error) {
+func (m *manager) output(ctx context.Context, args ...string) (runner.Result, []byte, error) {
 	var out bytes.Buffer
-	if _, err := m.run(ctx, runner.Spec{Name: source, Args: args}, &out); err != nil {
-		return nil, err
+	res, err := m.run(ctx, runner.Spec{Name: source, Args: args}, &out)
+	return res, out.Bytes(), err
+}
+
+// isNoMatchSearch reports whether a failed Scoop search simply matched
+// nothing: exit code 1 with the "No matches found." warning. Cancellation and
+// deadline errors are always real failures.
+func isNoMatchSearch(res runner.Result, data []byte, err error) bool {
+	if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
+		return false
 	}
-	return out.Bytes(), nil
+	return res.ExitCode == 1 && strings.Contains(strings.ToLower(string(data)), noMatchesText)
 }

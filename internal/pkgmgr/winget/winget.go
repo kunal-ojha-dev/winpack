@@ -4,6 +4,7 @@ package winget
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"strings"
@@ -11,6 +12,13 @@ import (
 	"winpack/internal/pkgmgr"
 	"winpack/internal/runner"
 )
+
+// noApplicationsFoundExit is winget's APPINSTALLER_CLI_ERROR_NO_APPLICATIONS_FOUND
+// (0x8A150014) returned by a search that matched nothing.
+const noApplicationsFoundExit = -1978335212
+
+// noApplicationsFoundText is the message winget writes for an empty search.
+const noApplicationsFoundText = "no package found matching input criteria"
 
 type runnerFunc func(context.Context, runner.Spec, io.Writer) (runner.Result, error)
 type lookPathFunc func(string) (string, error)
@@ -98,7 +106,7 @@ func (m *manager) Detect(ctx context.Context) (pkgmgr.Info, error) {
 		return pkgmgr.Info{}, err
 	}
 
-	data, err := m.output(ctx, "--version")
+	_, data, err := m.output(ctx, "--version")
 	if err != nil {
 		return pkgmgr.Info{}, err
 	}
@@ -114,7 +122,7 @@ func (m *manager) Installed(ctx context.Context) ([]pkgmgr.Package, error) {
 	}
 	args = append(args, "--disable-interactivity")
 
-	data, err := m.output(ctx, args...)
+	_, data, err := m.output(ctx, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -144,9 +152,15 @@ func (m *manager) Search(ctx context.Context, query string) ([]pkgmgr.Package, e
 	}
 	args = append(args, "--accept-source-agreements", "--disable-interactivity")
 
-	data, err := m.output(ctx, args...)
-	if err != nil {
-		return nil, err
+	res, data, err := m.output(ctx, args...)
+	if err != nil || res.ExitCode != 0 {
+		if isNoMatchSearch(res, data, err) {
+			return nil, nil
+		}
+		if err != nil {
+			return nil, err
+		}
+		return nil, fmt.Errorf("%s search: exit code %d", source, res.ExitCode)
 	}
 
 	pkgs, err := parseTable(data, []string{"Name", "Id", "Version", "Source"})
@@ -167,7 +181,7 @@ func (m *manager) Updates(ctx context.Context) ([]pkgmgr.Package, error) {
 	}
 	args = append(args, "--include-unknown", "--disable-interactivity")
 
-	data, err := m.output(ctx, args...)
+	_, data, err := m.output(ctx, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -234,12 +248,22 @@ var (
 	_ pkgmgr.BulkUpgrader = (*manager)(nil)
 )
 
-func (m *manager) output(ctx context.Context, args ...string) ([]byte, error) {
+func (m *manager) output(ctx context.Context, args ...string) (runner.Result, []byte, error) {
 	var out bytes.Buffer
-	if _, err := m.run(ctx, runner.Spec{Name: source, Args: args}, &out); err != nil {
-		return nil, err
+	res, err := m.run(ctx, runner.Spec{Name: source, Args: args}, &out)
+	return res, out.Bytes(), err
+}
+
+// isNoMatchSearch reports whether a failed winget search simply matched
+// nothing. Cancellation and deadline errors are always real failures.
+func isNoMatchSearch(res runner.Result, data []byte, err error) bool {
+	if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
+		return false
 	}
-	return out.Bytes(), nil
+	if res.ExitCode == noApplicationsFoundExit {
+		return true
+	}
+	return strings.Contains(strings.ToLower(string(data)), noApplicationsFoundText)
 }
 
 // parseVersion returns the version from `winget --version`, without the

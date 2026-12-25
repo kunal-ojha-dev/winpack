@@ -785,3 +785,91 @@ func TestAllWriteArgsAreNonInteractive(t *testing.T) {
 - Review Focus items are pinned: #1 Tasks 3/11, #2 Tasks 8–10, #3 Tasks 7/13, #4 Tasks 7/22, #5 Task 12.
 - Type names are consistent across tasks: `Package`, `Info`, `Manager`, `Op`, `OpKind`, `Spec`, `Result`, `LineMsg`, `DoneMsg`, `InstalledMsg`, `SearchResultsMsg`, `UpdatesMsg`.
 - Deferred deliberately: winget JSON output (if a future release adds it, only `internal/pkgmgr/winget/table.go` changes), package bundles, bucket management.
+
+---
+
+## Phase 8 - UI redesign and no-match fixes (approved 2026-12-25)
+
+**Exit criteria:** Search/Updates no longer show false errors from empty results or stale loads; winpack renders a Catppuccin Mocha multi-pane workspace with a responsive table, details, activity, and styled overlays.
+
+**Spec:** Approved design in the 2026-12-25 conversation: Option A bordered workspace, Catppuccin Mocha, breakpoints at 40/64/100 cols and 10/16/20 rows.
+
+### Task 28: Treat empty search results as success
+
+**Files:**
+- Modify: `internal/pkgmgr/winget/winget.go`, `internal/pkgmgr/winget/commands_test.go`
+- Modify: `internal/pkgmgr/scoop/scoop.go`, `internal/pkgmgr/scoop/parse_test.go`
+- Create: `internal/pkgmgr/winget/testdata/search_no_results.txt`, `internal/pkgmgr/scoop/testdata/search_no_results.txt`
+
+**Interfaces:** `Search` returns `nil, nil` when the CLI reports no matches; other non-zero exits and cancellation still return errors.
+
+- [x] **Step 1: Write failing tests** for winget no-results output/exit `0x8A150014` and scoop `WARN  No matches found.`/exit 1, plus a test that unrelated failures still error.
+- [x] **Step 2: Run** `go test ./internal/pkgmgr/winget ./internal/pkgmgr/scoop` → FAIL.
+- [x] **Step 3: Implement** no-match detection scoped to `Search`; keep output on runner error so managers can inspect it.
+- [x] **Step 4: Run** the package tests → PASS.
+- [x] **Step 5: Commit** `fix(pkgmgr): treat empty search results as success`.
+
+### Task 29: Scope UI notices to the active tab
+
+**Files:**
+- Modify: `internal/ui/app.go`, `internal/ui/tabs.go`, `internal/ui/layout.go`
+- Add tests in `internal/ui/review_fixes_test.go`, `internal/ui/tabs_test.go`
+
+**Interfaces:** per-tab load errors are stored per tab and only rendered for the active tab; loading a tab clears that tab's previous errors; operation errors are transient notices.
+
+- [ ] **Step 1: Write failing tests** for stale errors disappearing on tab switch, per-tab error isolation, and clearing when a new load starts.
+- [ ] **Step 2: Run** `go test ./internal/ui` → FAIL.
+- [ ] **Step 3: Implement** tab-scoped error state and notice rendering.
+- [ ] **Step 4: Run** `go test ./internal/ui` → PASS.
+- [ ] **Step 5: Commit** `fix(ui): scope load warnings to the active tab`.
+
+### Task 30: Catppuccin Mocha theme foundation
+
+**Files:**
+- Create: `internal/ui/theme.go`, `internal/ui/theme_test.go`
+
+**Interfaces:** palette constants/values for Mocha; semantic styles for header/tabs/footer, panes, table, inputs, notices, source badges, and modals.
+
+- [ ] **Step 1: Write failing tests** pinning palette values and source/status color mapping.
+- [ ] **Step 2: Run** `go test ./internal/ui` → FAIL.
+- [ ] **Step 3: Implement** the palette and styles; style table/textinput/spinner/help through their style structs.
+- [ ] **Step 4: Run** `go test ./internal/ui` → PASS.
+- [ ] **Step 5: Commit** `feat(ui): add catppuccin mocha theme`.
+
+### Task 31: Responsive multi-pane layout engine
+
+**Files:**
+- Modify: `internal/ui/layout.go`, `internal/ui/table.go`, `internal/ui/layout_test.go`, `internal/ui/review_fixes_test.go`
+
+**Interfaces:** pure layout computation for compact/narrow/medium/wide breakpoints with exact rects; pure titled pane renderer; adaptive table columns.
+
+- [ ] **Step 1: Write failing tests** at 20×5 through 300×100 asserting bounds, breakpoint visibility, column fit, and pane borders/titles.
+- [ ] **Step 2: Run** `go test ./internal/ui` → FAIL.
+- [ ] **Step 3: Implement** the layout structs, pane renderer, and adaptive table columns.
+- [ ] **Step 4: Run** `go test ./internal/ui` → PASS.
+- [ ] **Step 5: Commit** `feat(ui): add responsive multi-pane layout`.
+
+### Task 32: Render the workspace
+
+**Files:**
+- Modify: `internal/ui/app.go`, `internal/ui/table.go`, `internal/ui/confirm.go`, `internal/ui/help.go`, `internal/ui/filter.go`, `internal/ui/search.go`
+- Modify UI tests: `app_test.go`, `layout_test.go`, `actions_test.go`, `tabs_test.go`, `review_fixes_test.go`, `filter_test.go`, `updates_test.go`
+
+**Interfaces:** `View` composes header bar/tabs, command strip, notice strip, table pane, details pane, activity pane, footer, and centered modals; existing key behavior unchanged.
+
+- [ ] **Step 1: Write failing view tests** for header/tab/manager status, details pane, activity pane, footer hints, Catppuccin modal titles, and compact rendering.
+- [ ] **Step 2: Run** `go test ./internal/ui` → FAIL.
+- [ ] **Step 3: Implement** the workspace renderers and update existing view expectations without weakening behavior assertions.
+- [ ] **Step 4: Run** `go test ./ui` → PASS.
+- [ ] **Step 5: Commit** `feat(ui): render winpack as a catppuccin workspace`.
+
+### Task 33: Docs, manual verification, gates
+
+**Files:**
+- Create: `docs/ui.md`
+- Modify: `docs/architecture.md`, `README.md`, `work-reports/YYYY-MM-DD.md`
+
+- [ ] **Step 1: Document** layout breakpoints, palette, component map, and notice behavior.
+- [ ] **Step 2: Run** all gates: `gofmt -l .`, `go vet ./...`, `golangci-lint run`, `go test ./...`.
+- [ ] **Step 3: Preview** wide/medium/narrow/compact renders and verify Search no-match/Updates behavior.
+- [ ] **Step 4: Update** the work report and commit `docs: document ui layout and catppuccin palette`.
