@@ -2,6 +2,7 @@ package ui
 
 import (
 	"errors"
+	"image/color"
 	"strings"
 	"testing"
 
@@ -267,6 +268,9 @@ func TestModalsAreCenteredAndStyled(t *testing.T) {
 	if got := colorHex(warningStyle().GetForeground()); got != colorHex(mocha.Peach) {
 		t.Fatalf("UAC warning foreground = %s, want peach", got)
 	}
+	if got := colorHex(modalBoxStyle().GetBackground()); got != colorHex(mocha.Base) {
+		t.Fatalf("modal background = %s, want opaque base", got)
+	}
 
 	t.Run("confirm", func(t *testing.T) {
 		m := workspaceReadyModel(t, 100, 30)
@@ -292,19 +296,25 @@ func TestModalsAreCenteredAndStyled(t *testing.T) {
 			}
 		}
 
+		block, ok := m.modalBlock(100)
+		if !ok {
+			t.Fatal("confirm modal block missing")
+		}
+		wantTop := (30 - lipgloss.Height(block)) / 2
+		wantLeft := (100 - lipgloss.Width(block)) / 2
 		titleLine := -1
 		lines := strings.Split(plain, "\n")
 		for i, line := range lines {
 			if strings.Contains(line, "Confirm install") {
 				titleLine = i
-				if leadingSpaces(line) == 0 {
-					t.Fatalf("confirm modal is not horizontally centered:\n%s", line)
+				if idx := strings.Index(line, "Confirm install"); idx < wantLeft {
+					t.Fatalf("confirm modal title starts at %d, want >= %d:\n%s", idx, wantLeft, line)
 				}
 				break
 			}
 		}
-		if titleLine < 3 {
-			t.Fatalf("confirm modal is not vertically centered, title line %d:\n%s", titleLine, plain)
+		if titleLine != wantTop+1 {
+			t.Fatalf("confirm modal title line = %d, want %d:\n%s", titleLine, wantTop+1, plain)
 		}
 	})
 
@@ -326,9 +336,13 @@ func TestModalsAreCenteredAndStyled(t *testing.T) {
 				t.Fatalf("summary modal missing %q:\n%s", want, plain)
 			}
 		}
+		block, _ := m.modalBlock(100)
+		wantLeft := (100 - lipgloss.Width(block)) / 2
 		for _, line := range strings.Split(plain, "\n") {
-			if strings.Contains(line, "Bulk upgrade") && leadingSpaces(line) == 0 {
-				t.Fatalf("summary modal is not centered:\n%s", line)
+			if strings.Contains(line, "Bulk upgrade") {
+				if idx := strings.Index(line, "Bulk upgrade"); idx < wantLeft {
+					t.Fatalf("summary modal title starts at %d, want >= %d:\n%s", idx, wantLeft, line)
+				}
 			}
 		}
 	})
@@ -346,16 +360,117 @@ func TestModalsAreCenteredAndStyled(t *testing.T) {
 				t.Fatalf("help modal missing %q:\n%s", want, plain)
 			}
 		}
+		block, _ := m.modalBlock(100)
+		wantLeft := (100 - lipgloss.Width(block)) / 2
 		for _, line := range strings.Split(plain, "\n") {
-			if strings.Contains(line, "Keyboard shortcuts") && leadingSpaces(line) == 0 {
-				t.Fatalf("help modal is not centered:\n%s", line)
+			if strings.Contains(line, "Keyboard shortcuts") {
+				if idx := strings.Index(line, "Keyboard shortcuts"); idx < wantLeft {
+					t.Fatalf("help modal title starts at %d, want >= %d:\n%s", idx, wantLeft, line)
+				}
 			}
 		}
 	})
 }
 
-func leadingSpaces(s string) int {
-	return len(s) - len(strings.TrimLeft(s, " "))
+func TestModalOverlayIsOpaqueAndCentered(t *testing.T) {
+	const width, height = 30, 7
+	workspace := strings.TrimSuffix(strings.Repeat(strings.Repeat("X", width)+"\n", height), "\n")
+
+	modal := modalBoxStyle().Render("M")
+	if lipgloss.Width(modal) != 5 || lipgloss.Height(modal) != 3 {
+		t.Fatalf("test modal size = %dx%d, want 5x3", lipgloss.Width(modal), lipgloss.Height(modal))
+	}
+
+	got := strings.Split(stripANSI(compositeModal(workspace, modal, width, height)), "\n")
+	if len(got) != height {
+		t.Fatalf("composited height = %d, want %d", len(got), height)
+	}
+	for i, line := range got {
+		if lipgloss.Width(line) != width {
+			t.Fatalf("line %d width = %d, want %d: %q", i, lipgloss.Width(line), width, line)
+		}
+	}
+	const left = 12 // (30-5)/2
+	wantMiddle := strings.Repeat("X", left) + "│ M │" + strings.Repeat("X", width-left-5)
+	if got[3] != wantMiddle {
+		t.Fatalf("modal did not cover the workspace opaquely:\ngot:  %q\nwant: %q", got[3], wantMiddle)
+	}
+}
+
+func TestModalOverlayExactSizeForEveryModalAndBreakpoint(t *testing.T) {
+	sizes := []struct{ w, h int }{
+		{20, 5}, {35, 12}, {40, 10}, {80, 24}, {100, 30}, {300, 100},
+	}
+	for _, size := range sizes {
+		for _, modal := range []string{"confirm", "summary", "help"} {
+			t.Run(itoa(size.w)+"x"+itoa(size.h)+"/"+modal, func(t *testing.T) {
+				m := workspaceReadyModel(t, size.w, size.h)
+				switch modal {
+				case "confirm":
+					m = apply(t, m, ConfirmMsg{Op: pkgmgr.Op{
+						Kind:    pkgmgr.OpInstall,
+						Package: pkgmgr.Package{ID: "Git.Git", Name: "Git", Source: "winget"},
+						Args:    []string{"install", "--id", "Git.Git"},
+					}})
+				case "summary":
+					m.summary = []BulkOutcome{{Manager: "winget"}}
+					m.showSummary = true
+				case "help":
+					m.showHelp = true
+				}
+				lines := strings.Split(m.View().Content, "\n")
+				if len(lines) != size.h {
+					t.Fatalf("modal view has %d lines, want %d", len(lines), size.h)
+				}
+				for i, line := range lines {
+					if got := lipgloss.Width(line); got != size.w {
+						t.Fatalf("line %d width = %d, want %d", i, got, size.w)
+					}
+				}
+			})
+		}
+	}
+}
+
+func TestDimColorBlendsTowardCrust(t *testing.T) {
+	cases := []struct {
+		name string
+		c    color.Color
+		want string
+	}{
+		{"text", mocha.Text, "#535667"},
+		{"base", mocha.Base, "#161622"},
+		{"crust stays crust", mocha.Crust, "#11111b"},
+	}
+	for _, tc := range cases {
+		if got := colorHex(dimColor(tc.c, mocha.Text, mocha.Crust)); got != tc.want {
+			t.Fatalf("%s dimmed = %s, want %s", tc.name, got, tc.want)
+		}
+	}
+	if got := colorHex(dimColor(nil, mocha.Text, mocha.Crust)); got != "#535667" {
+		t.Fatalf("nil fg fallback dimmed = %s, want #535667", got)
+	}
+	if got := colorHex(dimColor(nil, mocha.Base, mocha.Crust)); got != "#161622" {
+		t.Fatalf("nil bg fallback dimmed = %s, want #161622", got)
+	}
+}
+
+func TestDimCanvasMutatesCells(t *testing.T) {
+	canvas := lipgloss.NewCanvas(4, 1)
+	styled := lipgloss.NewStyle().Foreground(mocha.Text).Background(mocha.Base).Render("hi")
+	canvas.Compose(lipgloss.NewLayer(styled))
+	dimCanvas(canvas)
+
+	cell := canvas.CellAt(0, 0)
+	if cell == nil {
+		t.Fatal("missing canvas cell")
+	}
+	if got := colorHex(cell.Style.Fg); got != "#535667" {
+		t.Fatalf("dimmed fg = %s, want #535667", got)
+	}
+	if got := colorHex(cell.Style.Bg); got != "#161622" {
+		t.Fatalf("dimmed bg = %s, want #161622", got)
+	}
 }
 
 func TestCompactWorkspaceHidesPanesAndTabs(t *testing.T) {

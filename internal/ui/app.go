@@ -196,14 +196,11 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 }
 
 // View implements tea.Model. It is pure: it only reads model state and
-// composes an exact-size workspace for the terminal, or a centered modal.
+// composes an exact-size workspace for the terminal. When a modal is open the
+// workspace is rendered first and dimmed beneath the opaque modal.
 func (m Model) View() tea.View {
 	width := max(m.width, 1)
 	height := max(m.height, 1)
-
-	if modal, ok := m.modalBlock(width, height); ok {
-		return tea.NewView(modal)
-	}
 
 	lay := computeLayout(width, height, m.hasCommandStrip(), m.hasNoticeStrip())
 	var rows []string
@@ -212,7 +209,12 @@ func (m Model) View() tea.View {
 	} else {
 		rows = m.renderStandard(lay)
 	}
-	return tea.NewView(fitRows(rows, lay.Width, lay.Height))
+	workspace := fitRows(rows, lay.Width, lay.Height)
+
+	if modal, ok := m.modalBlock(width); ok {
+		return tea.NewView(compositeModal(workspace, modal, width, height))
+	}
+	return tea.NewView(workspace)
 }
 
 // emptyState always names the next action.

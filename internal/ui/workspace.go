@@ -650,28 +650,98 @@ func (m Model) noticeLine(width int) string {
 	return noticeStyle().Render(fitLine(text, width))
 }
 
-// modalBoxStyle frames confirm, summary, and help overlays.
+// modalBoxStyle frames confirm, summary, and help overlays with an opaque
+// Catppuccin Base background so the dimmed workspace cannot show through.
 func modalBoxStyle() lipgloss.Style {
 	return lipgloss.NewStyle().
 		Border(lipgloss.RoundedBorder()).
 		BorderForeground(mocha.Lavender).
+		BorderBackground(mocha.Base).
+		Background(mocha.Base).
 		Padding(0, 1)
 }
 
-// modalBlock returns the centered overlay when one is open.
-func (m Model) modalBlock(width, height int) (string, bool) {
-	var block string
+// modalBlock returns the overlay content when one is open.
+func (m Model) modalBlock(width int) (string, bool) {
 	switch {
 	case m.confirm != nil:
-		block = m.confirmView(width)
+		return m.confirmView(width), true
 	case m.showSummary:
-		block = m.summaryView(width)
+		return m.summaryView(width), true
 	case m.showHelp:
-		block = m.helpOverlay(width)
+		return m.helpOverlay(width), true
 	default:
 		return "", false
 	}
-	return centerBlock(block, width, height), true
+}
+
+const dimKeepPercent = 35
+
+// compositeModal draws the modal over the dimmed workspace using Lip Gloss
+// canvas and layer composition. Both inputs are laid out for width x height;
+// oversized modals are clipped by the canvas rather than panicking.
+func compositeModal(workspace, modal string, width, height int) string {
+	width = max(width, 1)
+	height = max(height, 1)
+
+	canvas := lipgloss.NewCanvas(width, height)
+	canvas.Compose(lipgloss.NewLayer(fitRows(strings.Split(workspace, "\n"), width, height)))
+	dimCanvas(canvas)
+	dimmed := canvas.Render()
+
+	modal = clipBlock(modal, width, height)
+	lines := strings.Split(modal, "\n")
+	modalWidth := 0
+	for _, line := range lines {
+		if w := lipgloss.Width(line); w > modalWidth {
+			modalWidth = w
+		}
+	}
+	left := max((width-modalWidth)/2, 0)
+	top := max((height-len(lines))/2, 0)
+
+	comp := lipgloss.NewCompositor(
+		lipgloss.NewLayer(dimmed).X(0).Y(0).Z(0),
+		lipgloss.NewLayer(modal).X(left).Y(top).Z(1),
+	)
+	return comp.Render()
+}
+
+// dimCanvas pulls every cell's colors toward Crust while keeping text legible.
+func dimCanvas(canvas *lipgloss.Canvas) {
+	for y := 0; y < canvas.Height(); y++ {
+		for x := 0; x < canvas.Width(); x++ {
+			cell := canvas.CellAt(x, y)
+			if cell == nil {
+				continue
+			}
+			cell.Style.Fg = dimColor(cell.Style.Fg, mocha.Text, mocha.Crust)
+			cell.Style.Bg = dimColor(cell.Style.Bg, mocha.Base, mocha.Crust)
+			if cell.Style.UnderlineColor != nil {
+				cell.Style.UnderlineColor = dimColor(cell.Style.UnderlineColor, mocha.Text, mocha.Crust)
+			}
+		}
+	}
+}
+
+// dimColor blends c toward target, substituting fallback when c is unset.
+func dimColor(c, fallback, target color.Color) color.Color {
+	if c == nil {
+		c = fallback
+	}
+	cr, cg, cb, _ := c.RGBA()
+	tr, tg, tb, _ := target.RGBA()
+	mix := func(from, to uint32) uint8 {
+		f := int(from >> 8)
+		t := int(to >> 8)
+		return uint8((f*dimKeepPercent + t*(100-dimKeepPercent) + 50) / 100)
+	}
+	return color.RGBA{
+		R: mix(cr, tr),
+		G: mix(cg, tg),
+		B: mix(cb, tb),
+		A: 255,
+	}
 }
 
 // wrapText splits text into lines no wider than width cells, wrapping on
@@ -719,42 +789,4 @@ func modalContentWidth(width int) int {
 // renderWrappedPlain wraps plain modal copy to width cells.
 func renderWrappedPlain(text string, width int) string {
 	return strings.Join(wrapText(text, width), "\n")
-}
-
-// centerBlock places a modal overlay in the middle of the terminal. Oversized
-// blocks stay at the left edge and are clipped to the terminal width and
-// height; fitting blocks keep at least a one-cell gutter.
-func centerBlock(block string, width, height int) string {
-	lines := strings.Split(block, "\n")
-	top := 0
-	if height > len(lines) {
-		top = (height - len(lines)) / 2
-	}
-
-	blockWidth := 0
-	for _, line := range lines {
-		if w := lipgloss.Width(line); w > blockWidth {
-			blockWidth = w
-		}
-	}
-	left := (width - blockWidth) / 2
-	if left < 1 {
-		left = 0
-	}
-
-	rows := make([]string, 0, height)
-	for i := 0; i < top && len(rows) < height; i++ {
-		rows = append(rows, strings.Repeat(" ", max(width, 0)))
-	}
-	gutter := strings.Repeat(" ", left)
-	for _, line := range lines {
-		if len(rows) >= height {
-			break
-		}
-		rows = append(rows, fitLine(gutter+line, width))
-	}
-	for len(rows) < height {
-		rows = append(rows, strings.Repeat(" ", max(width, 0)))
-	}
-	return strings.Join(rows, "\n")
 }
