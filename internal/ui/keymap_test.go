@@ -45,6 +45,16 @@ func TestKeymapBindingsAreUnique(t *testing.T) {
 	}
 }
 
+func TestQuitBindingIsCtrlQOnly(t *testing.T) {
+	quit := DefaultKeyMap().Quit
+	if got := quit.Keys(); len(got) != 1 || got[0] != "ctrl+q" {
+		t.Fatalf("quit keys = %v, want [ctrl+q]", got)
+	}
+	if help := quit.Help(); help.Key != "ctrl+q" || help.Desc != "quit" {
+		t.Fatalf("quit help = %+v, want ctrl+q quit", help)
+	}
+}
+
 func TestHelpToggle(t *testing.T) {
 	m := apply(t, New(), tea.WindowSizeMsg{Width: 100, Height: 30})
 

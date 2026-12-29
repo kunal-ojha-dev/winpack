@@ -49,6 +49,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 	}
 
 	m := ui.New()
+	m.EnableBootClear()
 	m.ApplySettings(ui.Settings{
 		Tab:      cfg.LastTab,
 		SortKey:  cfg.SortKey,
@@ -63,9 +64,14 @@ func run(args []string, stdout, stderr io.Writer) int {
 		m.SetLogger(logger)
 	}
 
-	p := tea.NewProgram(&m)
+	p := tea.NewProgram(&m, tea.WithFilter(ignoreInterrupt))
 	m.Attach(p)
 	final, runErr := p.Run()
+
+	// Run may return for reasons other than the confirmed ctrl+q flow (for
+	// example a panic, kill, or terminal error). Cancel and wait for tracked
+	// work before closing the log file or saving settings.
+	m.Shutdown()
 
 	if logger != nil {
 		if err := logger.Close(); err != nil {
@@ -87,6 +93,15 @@ func run(args []string, stdout, stderr io.Writer) int {
 		return 1
 	}
 	return 0
+}
+
+// ignoreInterrupt drops Bubble Tea's OS interrupt messages so ctrl+c cannot
+// bypass exit confirmation. The only quit path is ctrl+q followed by confirm.
+func ignoreInterrupt(_ tea.Model, msg tea.Msg) tea.Msg {
+	if _, ok := msg.(tea.InterruptMsg); ok {
+		return nil
+	}
+	return msg
 }
 
 // settingsToSave returns the preferences owned by the final model Bubble Tea

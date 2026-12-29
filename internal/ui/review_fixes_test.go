@@ -298,6 +298,21 @@ func TestViewFitsTerminalHeightAcrossStates(t *testing.T) {
 			m = apply(t, m, tea.KeyPressMsg{Code: '?', Text: "?"})
 			return m
 		}},
+		{"exit confirm", func() Model {
+			m := baseReady()
+			m.confirmExit = true
+			return m
+		}},
+		{"exiting", func() Model {
+			m := baseReady()
+			m.exiting = true
+			return m
+		}},
+		{"bulk confirm", func() Model {
+			m := baseReady()
+			m.bulkConfirm = true
+			return m
+		}},
 		{"search", func() Model {
 			m := baseReady()
 			m = apply(t, m, tea.KeyPressMsg{Code: tea.KeyTab})

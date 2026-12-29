@@ -8,6 +8,17 @@ import (
 	"winpack/internal/ui"
 )
 
+func TestIgnoreInterruptDropsOnlyInterruptMessages(t *testing.T) {
+	m := ui.New()
+	if got := ignoreInterrupt(m, tea.InterruptMsg{}); got != nil {
+		t.Fatalf("interrupt message = %T, want nil", got)
+	}
+	key := tea.KeyPressMsg{Code: 'c', Mod: tea.ModCtrl}
+	if got := ignoreInterrupt(m, key); got != key {
+		t.Fatalf("key press was filtered: %T", got)
+	}
+}
+
 // TestSettingsToSaveUsesFinalModel pins the Bubble Tea value-receiver trap:
 // Update returns a new Model value, so the startup *Model pointer still holds
 // the original preferences after Run. Saving from it silently drops changes.

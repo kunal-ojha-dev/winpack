@@ -34,13 +34,17 @@ type DoneMsg struct {
 
 // Model is the root Bubble Tea model.
 type Model struct {
-	program *tea.Program
-	log     viewport.Model
-	lines   []string
-	status  string
-	err     error
-	cancel  context.CancelFunc
-	running bool
+	program   *tea.Program
+	lifecycle *lifecycle
+	log       viewport.Model
+	lines     []string
+	status    string
+	err       error
+	cancel    context.CancelFunc
+	running   bool
+	// elevatedActive reports whether the running op may be driving an elevated
+	// Chocolatey helper, so exit confirmation mentions UAC cancellation.
+	elevatedActive bool
 
 	managers      []pkgmgr.Manager
 	catalog       []string
@@ -75,9 +79,19 @@ type Model struct {
 
 	queue       []pkgmgr.Op
 	confirm     *pkgmgr.Op
+	bulkConfirm bool
+	confirmExit bool
+	exiting     bool
 	summary     []BulkOutcome
 	showSummary bool
 	showHelp    bool
+
+	// bootClear/booting hide the initial rendered view until the boot clear
+	// message is handled; screenBlank hides the view once exit work has stopped
+	// and the final clear+quit sequence runs.
+	bootClear   bool
+	booting     bool
+	screenBlank bool
 
 	keys   KeyMap
 	help   help.Model
@@ -90,6 +104,7 @@ type Model struct {
 // pkgmgr.Register before running the program so Init can detect them.
 func New() Model {
 	m := Model{
+		lifecycle:      newLifecycle(),
 		log:            viewport.New(viewport.WithWidth(80), viewport.WithHeight(4)),
 		status:         "starting…",
 		table:          newTable(),
@@ -120,12 +135,24 @@ func (m *Model) Attach(program *tea.Program) {
 
 // Init implements tea.Model.
 func (m Model) Init() tea.Cmd {
-	return detectCmd(context.Background())
+	detect := m.trackCmd(detectCmd(m.workContext()))
+	if m.bootClear {
+		return tea.Sequence(clearScreenCmd(), func() tea.Msg { return bootReadyMsg{} }, detect)
+	}
+	return detect
 }
 
 // Update implements tea.Model.
 func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
+	case bootReadyMsg:
+		m.booting = false
+		return m, nil
+
+	case shutdownReadyMsg:
+		m.screenBlank = true
+		return m, tea.Sequence(clearScreenCmd(), tea.Quit)
+
 	case tea.WindowSizeMsg:
 		m.resize(msg.Width, msg.Height)
 		return m, nil
@@ -199,6 +226,10 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 // composes an exact-size workspace for the terminal. When a modal is open the
 // workspace is rendered first and dimmed beneath the opaque modal.
 func (m Model) View() tea.View {
+	if m.screenBlank || m.booting {
+		return tea.NewView("")
+	}
+
 	width := max(m.width, 1)
 	height := max(m.height, 1)
 
@@ -257,13 +288,38 @@ Install one of these, then press r to detect again:
   scoop    https://scoop.sh`
 
 func (m Model) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
-	switch msg.String() {
-	case "ctrl+c":
-		return m, tea.Quit
+	pressed := msg.String()
+	// ctrl+c is ignored everywhere, including inputs and modal overlays, so a
+	// stray interrupt cannot bypass exit confirmation or cancel a UAC prompt.
+	if pressed == "ctrl+c" {
+		return m, nil
+	}
+	// ctrl+q always opens exit confirmation without mutating the underlying
+	// screen, focus, or modal state.
+	if pressed == "ctrl+q" {
+		if m.exiting || m.screenBlank || m.confirmExit {
+			return m, nil
+		}
+		m.confirmExit = true
+		return m, nil
+	}
+	if m.exiting || m.screenBlank {
+		return m, nil
+	}
+	if m.confirmExit {
+		switch pressed {
+		case "y", "enter":
+			m.confirmExit = false
+			return m, m.startExit()
+		case "esc", "n":
+			m.confirmExit = false
+			return m, nil
+		}
+		return m, nil
 	}
 
 	if m.confirm != nil {
-		switch msg.String() {
+		switch pressed {
 		case "y", "enter":
 			op := *m.confirm
 			m.confirm = nil
@@ -271,6 +327,19 @@ func (m Model) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 			return m, cmd
 		case "n", "esc":
 			m.closeConfirm()
+			return m, nil
+		}
+		return m, nil
+	}
+
+	if m.bulkConfirm {
+		switch pressed {
+		case "y", "enter":
+			m.bulkConfirm = false
+			return m, m.beginBulkUpgrade()
+		case "esc", "n":
+			m.bulkConfirm = false
+			m.status = "upgrade all cancelled"
 			return m, nil
 		}
 		return m, nil
@@ -353,11 +422,6 @@ func (m Model) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 			m.status = "load cancelled"
 		}
 		return m, nil
-
-	case "q":
-		if m.tab != TabSearch || !m.search.Focused() {
-			return m, tea.Quit
-		}
 	}
 
 	if m.tab == TabSearch {
@@ -417,10 +481,13 @@ func (m Model) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 
 // refresh reloads the active tab, or re-runs detection when no manager exists.
 func (m Model) refresh() (tea.Model, tea.Cmd) {
+	if m.exiting || m.screenBlank {
+		return m, nil
+	}
 	if len(m.managers) == 0 {
 		m.detected = false
 		m.status = "probing for package managers…"
-		return m, detectCmd(context.Background())
+		return m, m.trackCmd(detectCmd(m.workContext()))
 	}
 
 	switch m.tab {
@@ -452,6 +519,9 @@ func (m Model) runSearch() (tea.Model, tea.Cmd) {
 }
 
 func (m Model) applyManagers(msg ManagersMsg) (tea.Model, tea.Cmd) {
+	if m.exiting || m.screenBlank {
+		return m, nil
+	}
 	m.detected = true
 	m.loading = false
 	m.managers = m.managers[:0]
@@ -489,7 +559,7 @@ func (m Model) applyManagers(msg ManagersMsg) (tea.Model, tea.Cmd) {
 // autoLoadForTab starts a load when the active tab needs data and is not
 // already the tab currently loading. beginLoad cancels any other tab's load.
 func (m *Model) autoLoadForTab() tea.Cmd {
-	if len(m.managers) == 0 || (m.loading && m.loadTab == m.tab) {
+	if m.exiting || m.screenBlank || len(m.managers) == 0 || (m.loading && m.loadTab == m.tab) {
 		return nil
 	}
 	switch m.tab {
@@ -516,11 +586,17 @@ func (m *Model) applyFocus() tea.Cmd {
 }
 
 func (m *Model) startInstalled() tea.Cmd {
+	if m.exiting || m.screenBlank {
+		return nil
+	}
 	ctx, gen := m.beginLoad(TabInstalled, "loading installed packages…")
-	return tea.Batch(m.spinner.Tick, loadInstalledCmd(ctx, m.managers, gen))
+	return tea.Batch(m.spinner.Tick, m.trackCmd(loadInstalledCmd(ctx, m.managers, gen)))
 }
 
 func (m *Model) startSearch(query string) tea.Cmd {
+	if m.exiting || m.screenBlank {
+		return nil
+	}
 	ctx, gen := m.beginLoad(TabSearch, "searching for "+query+"…")
 	m.lastQuery = query
 	m.searched = false
@@ -531,14 +607,17 @@ func (m *Model) startSearch(query string) tea.Cmd {
 	cmds = append(cmds, m.spinner.Tick)
 	for _, manager := range m.managers {
 		m.searching[manager.Name()] = struct{}{}
-		cmds = append(cmds, searchManagerCmd(ctx, manager, query, gen))
+		cmds = append(cmds, m.trackCmd(searchManagerCmd(ctx, manager, query, gen)))
 	}
 	return tea.Batch(cmds...)
 }
 
 func (m *Model) startUpdates() tea.Cmd {
+	if m.exiting || m.screenBlank {
+		return nil
+	}
 	ctx, gen := m.beginLoad(TabUpdates, "checking for updates…")
-	return tea.Batch(m.spinner.Tick, loadUpdatesCmd(ctx, m.managers, gen))
+	return tea.Batch(m.spinner.Tick, m.trackCmd(loadUpdatesCmd(ctx, m.managers, gen)))
 }
 
 // beginLoad replaces any in-flight load and returns its cancellable context
@@ -551,7 +630,7 @@ func (m *Model) beginLoad(tab Tab, status string) (context.Context, int) {
 	m.clearTabErrors(tab)
 	m.loadGen++
 	gen := m.loadGen
-	ctx, cancel := context.WithCancel(context.Background())
+	ctx, cancel := context.WithCancel(m.workContext())
 	m.loadCancel = cancel
 	m.loadTab = tab
 	m.loading = true

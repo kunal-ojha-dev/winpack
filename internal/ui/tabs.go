@@ -2,6 +2,7 @@ package ui
 
 import (
 	"context"
+	"errors"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
@@ -67,9 +68,10 @@ type UpdatesMsg struct {
 
 // BulkOutcome reports one manager's bulk upgrade result.
 type BulkOutcome struct {
-	Manager string
-	Err     error
-	Skipped bool
+	Manager   string
+	Err       error
+	Skipped   bool
+	Cancelled bool
 }
 
 // BulkDoneMsg reports the result of a bulk upgrade across every manager.
@@ -136,12 +138,28 @@ func loadUpdatesCmd(ctx context.Context, managers []pkgmgr.Manager, gen int) tea
 }
 
 // bulkUpgradeCmd runs UpgradeAll on every manager that supports it, one after
-// another. A failing manager is recorded and the next manager still runs.
+// another. A failing manager is recorded and the next manager still runs, but
+// cancellation stops the loop before the next manager starts and records the
+// remaining managers as cancelled.
 func bulkUpgradeCmd(ctx context.Context, program *tea.Program, managers []pkgmgr.Manager) tea.Cmd {
 	return func() tea.Msg {
 		msg := BulkDoneMsg{Outcomes: make([]BulkOutcome, 0, len(managers))}
 
-		for _, manager := range managers {
+		recordCancelled := func(remaining []pkgmgr.Manager) {
+			for _, manager := range remaining {
+				msg.Outcomes = append(msg.Outcomes, BulkOutcome{
+					Manager:   manager.Name(),
+					Cancelled: true,
+				})
+			}
+		}
+
+		for i, manager := range managers {
+			if ctx.Err() != nil {
+				recordCancelled(managers[i:])
+				break
+			}
+
 			bulk, ok := manager.(pkgmgr.BulkUpgrader)
 			if !ok {
 				msg.Outcomes = append(msg.Outcomes, BulkOutcome{
@@ -159,10 +177,19 @@ func bulkUpgradeCmd(ctx context.Context, program *tea.Program, managers []pkgmgr
 			err := bulk.UpgradeAll(ctx, writer)
 			writer.Flush()
 
-			msg.Outcomes = append(msg.Outcomes, BulkOutcome{
+			outcome := BulkOutcome{
 				Manager: manager.Name(),
 				Err:     err,
-			})
+			}
+			if err != nil && (errors.Is(err, context.Canceled) || ctx.Err() != nil) {
+				outcome.Cancelled = true
+			}
+			msg.Outcomes = append(msg.Outcomes, outcome)
+
+			if ctx.Err() != nil {
+				recordCancelled(managers[i+1:])
+				break
+			}
 		}
 
 		return msg

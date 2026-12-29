@@ -186,7 +186,7 @@ func TestFooterShowsStatusAndContextualHints(t *testing.T) {
 	search := workspaceReadyModel(t, 80, 24)
 	search = apply(t, search, tea.KeyPressMsg{Code: tea.KeyTab})
 	searchFooter := stripANSI(lastLine(search.View().Content))
-	for _, want := range []string{"enter search", "tab switch", "ctrl+c quit"} {
+	for _, want := range []string{"enter search", "tab switch", "ctrl+q quit"} {
 		if !strings.Contains(searchFooter, want) {
 			t.Fatalf("search footer missing hint %q:\n%s", want, searchFooter)
 		}
@@ -402,7 +402,7 @@ func TestModalOverlayExactSizeForEveryModalAndBreakpoint(t *testing.T) {
 		{20, 5}, {35, 12}, {40, 10}, {80, 24}, {100, 30}, {300, 100},
 	}
 	for _, size := range sizes {
-		for _, modal := range []string{"confirm", "summary", "help"} {
+		for _, modal := range []string{"confirm", "bulk confirm", "exit", "cancelling", "summary", "help"} {
 			t.Run(itoa(size.w)+"x"+itoa(size.h)+"/"+modal, func(t *testing.T) {
 				m := workspaceReadyModel(t, size.w, size.h)
 				switch modal {
@@ -412,8 +412,14 @@ func TestModalOverlayExactSizeForEveryModalAndBreakpoint(t *testing.T) {
 						Package: pkgmgr.Package{ID: "Git.Git", Name: "Git", Source: "winget"},
 						Args:    []string{"install", "--id", "Git.Git"},
 					}})
+				case "bulk confirm":
+					m.bulkConfirm = true
+				case "exit":
+					m.confirmExit = true
+				case "cancelling":
+					m.exiting = true
 				case "summary":
-					m.summary = []BulkOutcome{{Manager: "winget"}}
+					m.summary = []BulkOutcome{{Manager: "winget"}, {Manager: "choco", Cancelled: true}}
 					m.showSummary = true
 				case "help":
 					m.showHelp = true

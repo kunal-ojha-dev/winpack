@@ -129,8 +129,26 @@ func TestBulkUpgradeSummarizesResults(t *testing.T) {
 
 	updated, cmd := m.Update(tea.KeyPressMsg{Code: 'U', Text: "U"})
 	m = updated.(Model)
-	if cmd == nil || !m.running {
-		t.Fatal("U should start a bulk upgrade")
+	if cmd != nil || !m.bulkConfirm || m.running {
+		t.Fatal("U should open the upgrade-all confirmation without starting work")
+	}
+	confirm := stripANSI(m.View().Content)
+	for _, want := range []string{
+		"Upgrade all packages", "one", "two", "unattended",
+		"administrator rights (UAC)", "y / enter upgrade all", "esc / n cancel",
+	} {
+		if !strings.Contains(confirm, want) {
+			t.Fatalf("upgrade-all confirmation missing %q:\n%s", want, confirm)
+		}
+	}
+	if first.calls.Load() != 0 || second.calls.Load() != 0 {
+		t.Fatal("opening the upgrade-all confirmation must not run upgrades")
+	}
+
+	updated, cmd = m.Update(tea.KeyPressMsg{Code: 'y', Text: "y"})
+	m = updated.(Model)
+	if cmd == nil || !m.running || m.bulkConfirm {
+		t.Fatal("confirming should start the bulk upgrade")
 	}
 
 	m = apply(t, m, cmd())
@@ -138,7 +156,7 @@ func TestBulkUpgradeSummarizesResults(t *testing.T) {
 		t.Fatal("bulk upgrade finish should open the summary overlay")
 	}
 
-	view := m.View().Content
+	view := stripANSI(m.View().Content)
 	for _, want := range []string{"one: failed: boom", "two: upgraded"} {
 		if !strings.Contains(view, want) {
 			t.Fatalf("summary overlay missing %q:\n%s", want, view)
@@ -152,5 +170,29 @@ func TestBulkUpgradeSummarizesResults(t *testing.T) {
 	}
 	if first.calls.Load() != 1 || second.calls.Load() != 1 {
 		t.Fatalf("closing the summary must not rerun upgrades: %d %d", first.calls.Load(), second.calls.Load())
+	}
+}
+
+func TestUpgradeAllConfirmationCanBeCancelled(t *testing.T) {
+	manager := &bulkManager{name: "one"}
+	for _, key := range []tea.KeyPressMsg{
+		{Code: tea.KeyEscape},
+		{Code: 'n', Text: "n"},
+	} {
+		m := New()
+		m.managers = []pkgmgr.Manager{manager}
+		updated, _ := m.Update(tea.KeyPressMsg{Code: 'U', Text: "U"})
+		m = updated.(Model)
+		if !m.bulkConfirm {
+			t.Fatal("U should open the upgrade-all confirmation")
+		}
+		updated, cmd := m.Update(key)
+		m = updated.(Model)
+		if cmd != nil || m.bulkConfirm || m.running {
+			t.Fatalf("%q did not cancel the upgrade-all confirmation", key.String())
+		}
+		if manager.calls.Load() != 0 {
+			t.Fatal("cancelled upgrade-all ran the manager")
+		}
 	}
 }

@@ -27,6 +27,9 @@ type OpDoneMsg struct {
 // and returns nil. Operations always run one at a time; elevated managers
 // prompt for UAC from inside their write path.
 func (m *Model) enqueue(op pkgmgr.Op) tea.Cmd {
+	if m.exiting || m.screenBlank {
+		return nil
+	}
 	m.queue = append(m.queue, op)
 	if m.running {
 		return nil
@@ -36,19 +39,20 @@ func (m *Model) enqueue(op pkgmgr.Op) tea.Cmd {
 
 // startNext pops the next operation and returns its command.
 func (m *Model) startNext() tea.Cmd {
-	if m.running || len(m.queue) == 0 {
+	if m.running || len(m.queue) == 0 || m.exiting || m.screenBlank {
 		return nil
 	}
 
 	op := m.queue[0]
 	m.queue = m.queue[1:]
 
-	ctx, cancel := context.WithCancel(context.Background())
+	ctx, cancel := context.WithCancel(m.workContext())
 	m.cancel = cancel
 	m.running = true
+	m.elevatedActive = op.UseElevation || op.NeedsAdmin
 	m.status = op.Command()
 
-	return opCmd(ctx, m.program, op)
+	return m.trackCmd(opCmd(ctx, m.program, op))
 }
 
 // opCmd runs one operation and streams its output as LineMsg values.
@@ -96,6 +100,7 @@ func runOp(ctx context.Context, op pkgmgr.Op, out io.Writer) error {
 func (m *Model) applyOpDone(msg OpDoneMsg) tea.Cmd {
 	m.running = false
 	m.cancel = nil
+	m.elevatedActive = false
 
 	needsElevation := errors.Is(msg.Err, pkgmgr.ErrNeedsElevation)
 	switch {
@@ -114,6 +119,10 @@ func (m *Model) applyOpDone(msg OpDoneMsg) tea.Cmd {
 	default:
 		m.err = msg.Err
 		m.status = msg.Op.Kind.String() + " failed"
+	}
+
+	if m.exiting || m.screenBlank {
+		return nil
 	}
 
 	var refresh tea.Cmd
@@ -137,9 +146,14 @@ func (m *Model) applyOpDone(msg OpDoneMsg) tea.Cmd {
 func (m *Model) applyBulkDone(msg BulkDoneMsg) tea.Cmd {
 	m.running = false
 	m.cancel = nil
+	m.elevatedActive = false
 	m.summary = msg.Outcomes
-	m.showSummary = true
 	m.status = bulkStatus(msg.Outcomes)
+
+	if m.exiting || m.screenBlank {
+		return nil
+	}
+	m.showSummary = true
 
 	refresh := m.refreshAfterWrite()
 	next := m.startNext()
@@ -159,7 +173,7 @@ func (m *Model) applyBulkDone(msg BulkDoneMsg) tea.Cmd {
 func (m *Model) refreshAfterWrite() tea.Cmd {
 	m.installedStale = true
 	m.updatesLoaded = false
-	if len(m.managers) == 0 {
+	if m.exiting || m.screenBlank || len(m.managers) == 0 {
 		return nil
 	}
 	if m.tab == TabSearch && m.lastQuery != "" {
@@ -173,11 +187,13 @@ func (m *Model) refreshAfterWrite() tea.Cmd {
 
 // bulkStatus summarizes a bulk upgrade in one line.
 func bulkStatus(outcomes []BulkOutcome) string {
-	upgraded, failed := 0, 0
+	upgraded, failed, cancelled := 0, 0, 0
 	for _, outcome := range outcomes {
 		switch {
 		case outcome.Skipped:
 			continue
+		case outcome.Cancelled:
+			cancelled++
 		case outcome.Err != nil:
 			failed++
 		default:
@@ -186,6 +202,8 @@ func bulkStatus(outcomes []BulkOutcome) string {
 	}
 
 	switch {
+	case cancelled > 0:
+		return fmt.Sprintf("bulk upgrade cancelled: %d cancelled", cancelled)
 	case failed > 0:
 		return fmt.Sprintf("bulk upgrade finished: %d failed", failed)
 	case upgraded == 0:
@@ -195,8 +213,12 @@ func bulkStatus(outcomes []BulkOutcome) string {
 	}
 }
 
-// startBulkUpgrade starts U across every manager that supports BulkUpgrader.
+// startBulkUpgrade validates U and opens the upgrade-all confirmation. The
+// bulk upgrade starts only after the user accepts it.
 func (m Model) startBulkUpgrade() (tea.Model, tea.Cmd) {
+	if m.exiting || m.screenBlank {
+		return m, nil
+	}
 	if len(m.managers) == 0 {
 		m.status = "no package managers detected"
 		return m, nil
@@ -218,12 +240,37 @@ func (m Model) startBulkUpgrade() (tea.Model, tea.Cmd) {
 		return m, nil
 	}
 
-	ctx, cancel := context.WithCancel(context.Background())
+	m.bulkConfirm = true
+	return m, nil
+}
+
+// beginBulkUpgrade starts a confirmed bulk upgrade, stopping between managers
+// if its context is cancelled by esc or confirmed exit.
+func (m *Model) beginBulkUpgrade() tea.Cmd {
+	if m.exiting || m.screenBlank || m.running || len(m.managers) == 0 {
+		return nil
+	}
+	ctx, cancel := context.WithCancel(m.workContext())
 	m.cancel = cancel
 	m.running = true
+	m.elevatedActive = bulkMayElevate(m.managers)
 	m.status = "upgrading all packages."
 
-	return m, bulkUpgradeCmd(ctx, m.program, m.managers)
+	return m.trackCmd(bulkUpgradeCmd(ctx, m.program, m.managers))
+}
+
+// bulkMayElevate reports whether any bulk-capable manager may show a UAC
+// prompt; Chocolatey is the elevated manager in winpack.
+func bulkMayElevate(managers []pkgmgr.Manager) bool {
+	for _, manager := range managers {
+		if manager.Name() != "choco" {
+			continue
+		}
+		if _, ok := manager.(pkgmgr.BulkUpgrader); ok {
+			return true
+		}
+	}
+	return false
 }
 
 // handleOpKey turns i, x, or u into a confirmation overlay for the selected

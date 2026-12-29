@@ -551,6 +551,12 @@ func (h hint) render() string {
 
 func (m Model) footerHints() []hint {
 	switch {
+	case m.exiting:
+		return []hint{{desc: "cancelling…"}}
+	case m.confirmExit:
+		return []hint{{key: "y / enter", desc: "quit"}, {key: "esc / n", desc: "cancel"}}
+	case m.bulkConfirm:
+		return []hint{{key: "y / enter", desc: "upgrade all"}, {key: "esc / n", desc: "cancel"}}
 	case m.confirm != nil:
 		return []hint{{key: "y / enter", desc: "run"}, {key: "esc", desc: "cancel"}}
 	case m.showSummary:
@@ -564,13 +570,13 @@ func (m Model) footerHints() []hint {
 		if len(m.queue) > 0 {
 			hints = append(hints, hint{desc: fmt.Sprintf("%d queued", len(m.queue))})
 		}
-		return append(hints, hint{key: "ctrl+c", desc: "quit"})
+		return append(hints, hint{key: "ctrl+q", desc: "quit"})
 	case m.tab == TabSearch && m.search.Focused():
 		return []hint{
 			{key: "enter", desc: "search"},
 			{key: "tab", desc: "switch"},
 			{key: "esc", desc: "cancel"},
-			{key: "ctrl+c", desc: "quit"},
+			{key: "ctrl+q", desc: "quit"},
 		}
 	case m.tab == TabUpdates:
 		return []hint{
@@ -581,6 +587,7 @@ func (m Model) footerHints() []hint {
 			{key: "/", desc: "filter"},
 			{key: "s", desc: "sort"},
 			{key: "?", desc: "help"},
+			{key: "ctrl+q", desc: "quit"},
 		}
 	case m.tab == TabSearch:
 		return []hint{
@@ -589,6 +596,7 @@ func (m Model) footerHints() []hint {
 			{key: "/", desc: "filter"},
 			{key: "s", desc: "sort"},
 			{key: "?", desc: "help"},
+			{key: "ctrl+q", desc: "quit"},
 		}
 	default:
 		return []hint{
@@ -599,6 +607,7 @@ func (m Model) footerHints() []hint {
 			{key: "u", desc: "upgrade"},
 			{key: "U", desc: "upgrade all"},
 			{key: "?", desc: "help"},
+			{key: "ctrl+q", desc: "quit"},
 		}
 	}
 }
@@ -664,8 +673,12 @@ func modalBoxStyle() lipgloss.Style {
 // modalBlock returns the overlay content when one is open.
 func (m Model) modalBlock(width int) (string, bool) {
 	switch {
+	case m.exiting || m.confirmExit:
+		return m.exitView(width), true
 	case m.confirm != nil:
 		return m.confirmView(width), true
+	case m.bulkConfirm:
+		return m.bulkConfirmView(width), true
 	case m.showSummary:
 		return m.summaryView(width), true
 	case m.showHelp:
