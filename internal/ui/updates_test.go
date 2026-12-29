@@ -173,6 +173,20 @@ func TestBulkUpgradeSummarizesResults(t *testing.T) {
 	}
 }
 
+func TestBulkStatusIncludesEveryOutcomeCount(t *testing.T) {
+	status := bulkStatus([]BulkOutcome{
+		{Manager: "one", Cancelled: true},
+		{Manager: "two", Err: errors.New("boom")},
+		{Manager: "three"},
+		{Manager: "four", Skipped: true},
+	})
+	for _, want := range []string{"1 cancelled", "1 failed", "1 upgraded"} {
+		if !strings.Contains(status, want) {
+			t.Fatalf("bulk status %q missing %q", status, want)
+		}
+	}
+}
+
 func TestUpgradeAllConfirmationCanBeCancelled(t *testing.T) {
 	manager := &bulkManager{name: "one"}
 	for _, key := range []tea.KeyPressMsg{

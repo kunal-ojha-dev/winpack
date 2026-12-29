@@ -5,6 +5,7 @@ import (
 	"errors"
 	"io"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -346,8 +347,10 @@ func TestExitConfirmWarnsAboutActiveWork(t *testing.T) {
 	idle := workspaceReadyModel(t, 100, 30)
 	idle, _ = testPress(t, idle, ctrlKey('q'))
 	plain := stripANSI(idle.View().Content)
-	if strings.Contains(plain, "queued") || strings.Contains(plain, "chocolatey") && strings.Contains(plain, "cancelled") {
-		t.Fatalf("idle exit modal should not warn about active work:\n%s", plain)
+	for _, unwanted := range []string{"Work is still running", "queued operation", "elevated Chocolatey"} {
+		if strings.Contains(strings.ToLower(plain), strings.ToLower(unwanted)) {
+			t.Fatalf("idle exit modal should not warn about active work (%q):\n%s", unwanted, plain)
+		}
 	}
 
 	m := workspaceReadyModel(t, 100, 30)
@@ -628,6 +631,35 @@ func TestShutdownIsIdempotentAndSealsUnexecutedCommands(t *testing.T) {
 	}
 }
 
+func TestLateLoadMessagesAfterShutdownAreIgnored(t *testing.T) {
+	m := New()
+	m = apply(t, m, tea.WindowSizeMsg{Width: 100, Height: 30})
+	m.tab = TabSearch
+	m, _ = testPress(t, m, shutdownReadyMsg{})
+	if !m.screenBlank {
+		t.Fatal("shutdownReadyMsg should blank the view")
+	}
+
+	m = apply(t, m, SearchManagerMsg{
+		Manager:  "winget",
+		Query:    "git",
+		Packages: []pkgmgr.Package{{Name: "Git", ID: "Git.Git", Source: "winget"}},
+	})
+	m = apply(t, m, InstalledMsg{Packages: []pkgmgr.Package{{Name: "Git", Source: "winget"}}})
+	m = apply(t, m, UpdatesMsg{Packages: []pkgmgr.Package{{Name: "Git", Source: "winget", Outdated: true}}})
+
+	if len(m.results) != 0 || len(m.packages) != 0 || len(m.updates) != 0 {
+		t.Fatalf("late load messages mutated shutdown model: results=%d packages=%d updates=%d",
+			len(m.results), len(m.packages), len(m.updates))
+	}
+	if m.searched || m.updatesLoaded {
+		t.Fatalf("late load messages changed flags: searched=%v updatesLoaded=%v", m.searched, m.updatesLoaded)
+	}
+	if len(m.activeErrors()) != 0 {
+		t.Fatalf("late load messages set errors: %v", m.activeErrors())
+	}
+}
+
 func TestConfirmedExitSkipsRegisteredButUnexecutedCommands(t *testing.T) {
 	m := New()
 	var ran atomic.Bool
@@ -777,10 +809,16 @@ func TestConfirmedExitCancelsTrackedLoadsAndSearches(t *testing.T) {
 			if !ok {
 				t.Fatalf("batch command returned %T, want tea.BatchMsg", msg)
 			}
+			var wg sync.WaitGroup
 			for _, sub := range batch {
-				if sub != nil {
-					go func(c tea.Cmd) { _ = c() }(sub)
+				if sub == nil {
+					continue
 				}
+				wg.Add(1)
+				go func(c tea.Cmd) {
+					defer wg.Done()
+					_ = c()
+				}(sub)
 			}
 			select {
 			case <-started:
@@ -796,6 +834,16 @@ func TestConfirmedExitCancelsTrackedLoadsAndSearches(t *testing.T) {
 			msg = waitDone(t, runCmd(waitCmd))
 			if _, ok := msg.(shutdownReadyMsg); !ok {
 				t.Fatalf("wait returned %T, want shutdownReadyMsg", msg)
+			}
+			allStopped := make(chan struct{})
+			go func() {
+				wg.Wait()
+				close(allStopped)
+			}()
+			select {
+			case <-allStopped:
+			case <-time.After(2 * time.Second):
+				t.Fatal("batch commands did not stop after confirmed exit")
 			}
 		})
 	}

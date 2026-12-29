@@ -59,6 +59,16 @@ func TestManagerErrorIdentifiesFailingManager(t *testing.T) {
 		}
 	})
 
+	t.Run("nil cause does not panic", func(t *testing.T) {
+		err := &ManagerError{Manager: "choco"}
+		if got := err.Error(); got != "choco" {
+			t.Fatalf("error text = %q, want choco", got)
+		}
+		if err.Unwrap() != nil {
+			t.Fatalf("nil cause unwrapped to %v", err.Unwrap())
+		}
+	})
+
 	t.Run("detection", func(t *testing.T) {
 		managers := []Manager{
 			detectFailFake{parallelFake: parallelFake{name: "winget"}, detectErr: boom},

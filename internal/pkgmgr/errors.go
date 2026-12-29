@@ -23,6 +23,9 @@ type ManagerError struct {
 // Error implements error using the same "manager: detail" shape used in logs
 // and notices.
 func (e *ManagerError) Error() string {
+	if e.Err == nil {
+		return e.Manager
+	}
 	detail := e.Err.Error()
 	if strings.HasPrefix(detail, e.Manager+": ") {
 		return detail

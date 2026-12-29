@@ -597,6 +597,23 @@ func (m *Model) startSearch(query string) tea.Cmd {
 	if m.exiting || m.screenBlank {
 		return nil
 	}
+	if len(m.managers) == 0 {
+		if m.loadCancel != nil {
+			m.loadCancel()
+			m.loadCancel = nil
+		}
+		m.loadGen++
+		m.loading = false
+		m.searching = nil
+		m.lastQuery = query
+		m.searched = true
+		m.results = nil
+		m.searchErrs = nil
+		m.setTabErrors(TabSearch, nil)
+		m.refreshTable()
+		m.status = "no package managers detected"
+		return nil
+	}
 	ctx, gen := m.beginLoad(TabSearch, "searching for "+query+"…")
 	m.lastQuery = query
 	m.searched = false
@@ -627,6 +644,9 @@ func (m *Model) beginLoad(tab Tab, status string) (context.Context, int) {
 	if m.loadCancel != nil {
 		m.loadCancel()
 	}
+	// Any new load supersedes a streaming search; its pending manager map must
+	// not survive as phantom active work.
+	m.searching = nil
 	m.clearTabErrors(tab)
 	m.loadGen++
 	gen := m.loadGen
@@ -648,6 +668,7 @@ func (m *Model) cancelLoad() bool {
 	m.loadCancel = nil
 	m.loadGen++
 	m.loading = false
+	m.searching = nil
 	return true
 }
 
@@ -723,7 +744,7 @@ func mergeRows(previous, fresh []pkgmgr.Package, errs []error) []pkgmgr.Package 
 }
 
 func (m *Model) applyInstalled(msg InstalledMsg) {
-	if m.isStaleLoad(msg.gen) {
+	if m.exiting || m.screenBlank || m.isStaleLoad(msg.gen) {
 		return
 	}
 	m.finishLoad(TabInstalled, msg.Errs, "some managers failed")
@@ -740,7 +761,7 @@ func (m *Model) applyInstalled(msg InstalledMsg) {
 }
 
 func (m *Model) applySearch(msg SearchResultsMsg) {
-	if m.isStaleLoad(msg.gen) {
+	if m.exiting || m.screenBlank || m.isStaleLoad(msg.gen) {
 		return
 	}
 	m.searching = nil
@@ -760,7 +781,7 @@ func (m *Model) applySearch(msg SearchResultsMsg) {
 // applySearchManager merges one manager's search result as soon as it arrives
 // and finishes the load only after every manager has reported.
 func (m *Model) applySearchManager(msg SearchManagerMsg) {
-	if m.isStaleLoad(msg.gen) {
+	if m.exiting || m.screenBlank || m.isStaleLoad(msg.gen) {
 		return
 	}
 	delete(m.searching, msg.Manager)
@@ -809,7 +830,7 @@ func appendUniquePackages(dst, add []pkgmgr.Package) []pkgmgr.Package {
 }
 
 func (m *Model) applyUpdates(msg UpdatesMsg) {
-	if m.isStaleLoad(msg.gen) {
+	if m.exiting || m.screenBlank || m.isStaleLoad(msg.gen) {
 		return
 	}
 	m.finishLoad(TabUpdates, msg.Errs, "some managers failed")

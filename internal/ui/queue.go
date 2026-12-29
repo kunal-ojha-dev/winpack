@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"strings"
 
 	tea "charm.land/bubbletea/v2"
 
@@ -185,7 +186,8 @@ func (m *Model) refreshAfterWrite() tea.Cmd {
 	return m.startInstalled()
 }
 
-// bulkStatus summarizes a bulk upgrade in one line.
+// bulkStatus summarizes a bulk upgrade in one line, preserving every
+// non-zero outcome count so a cancellation never hides failures or upgrades.
 func bulkStatus(outcomes []BulkOutcome) string {
 	upgraded, failed, cancelled := 0, 0, 0
 	for _, outcome := range outcomes {
@@ -201,16 +203,29 @@ func bulkStatus(outcomes []BulkOutcome) string {
 		}
 	}
 
+	if upgraded+failed+cancelled == 0 {
+		return "no manager supports bulk upgrade"
+	}
+
+	parts := make([]string, 0, 3)
+	if cancelled > 0 {
+		parts = append(parts, fmt.Sprintf("%d cancelled", cancelled))
+	}
+	if failed > 0 {
+		parts = append(parts, fmt.Sprintf("%d failed", failed))
+	}
+	if upgraded > 0 {
+		parts = append(parts, fmt.Sprintf("%d upgraded", upgraded))
+	}
+
+	prefix := "bulk upgrade complete"
 	switch {
 	case cancelled > 0:
-		return fmt.Sprintf("bulk upgrade cancelled: %d cancelled", cancelled)
+		prefix = "bulk upgrade cancelled"
 	case failed > 0:
-		return fmt.Sprintf("bulk upgrade finished: %d failed", failed)
-	case upgraded == 0:
-		return "no manager supports bulk upgrade"
-	default:
-		return "bulk upgrade complete"
+		prefix = "bulk upgrade finished"
 	}
+	return prefix + ": " + strings.Join(parts, ", ")
 }
 
 // startBulkUpgrade validates U and opens the upgrade-all confirmation. The

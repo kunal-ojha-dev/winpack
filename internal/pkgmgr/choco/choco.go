@@ -9,6 +9,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 
 	"winpack/internal/elevate"
@@ -93,12 +94,14 @@ func (m *manager) Search(ctx context.Context, query string) ([]pkgmgr.Package, e
 	return pkgs, parseErr
 }
 
+// noMatchPattern matches Chocolatey's zero-result summary at the start of a
+// line without matching non-zero counts such as "10 packages found".
+var noMatchPattern = regexp.MustCompile(`(?m)^[ \t]*(?:0|no) packages? found\b`)
+
 // isNoMatchOutput reports whether Chocolatey's output says the search matched
 // nothing.
 func isNoMatchOutput(data []byte) bool {
-	text := strings.ToLower(string(data))
-	return strings.Contains(text, "0 packages found") ||
-		strings.Contains(text, "no packages found")
+	return noMatchPattern.MatchString(strings.ToLower(string(data)))
 }
 
 // isNoMatchSearch reports whether a failed search simply matched nothing.

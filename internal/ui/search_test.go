@@ -5,6 +5,7 @@ import (
 	"errors"
 	"io"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -127,6 +128,51 @@ func TestSearchStreamsPerManagerResults(t *testing.T) {
 	}
 }
 
+func TestSearchManagerStreamingDedupsAndKeepsEveryFailure(t *testing.T) {
+	m := New()
+	m.managers = []pkgmgr.Manager{
+		delayedSearchManager{name: "winget"},
+		delayedSearchManager{name: "choco"},
+		delayedSearchManager{name: "scoop"},
+	}
+	m.tab = TabSearch
+	_ = m.startSearch("git")
+	gen := m.loadGen
+	git := pkgmgr.Package{Name: "Git", ID: "Git.Git", Source: "winget"}
+
+	m = apply(t, m, SearchManagerMsg{
+		Manager:  "winget",
+		Query:    "git",
+		Packages: []pkgmgr.Package{git, git},
+		gen:      gen,
+	})
+	m = apply(t, m, SearchManagerMsg{
+		Manager: "choco",
+		Query:   "git",
+		Err:     &pkgmgr.ManagerError{Manager: "choco", Err: errors.New("choco boom")},
+		gen:     gen,
+	})
+	m = apply(t, m, SearchManagerMsg{
+		Manager: "scoop",
+		Query:   "git",
+		Err:     &pkgmgr.ManagerError{Manager: "scoop", Err: errors.New("scoop boom")},
+		gen:     gen,
+	})
+
+	if len(m.results) != 1 {
+		t.Fatalf("streaming search should deduplicate rows, got %+v", m.results)
+	}
+	if m.loading || len(m.searching) != 0 {
+		t.Fatalf("streaming search should finish after all managers: loading=%v searching=%v", m.loading, m.searching)
+	}
+	if len(m.activeErrors()) != 2 {
+		t.Fatalf("want both manager failures, got %v", m.activeErrors())
+	}
+	if !m.searched || m.lastQuery != "git" {
+		t.Fatalf("finished search state = searched:%v query:%q", m.searched, m.lastQuery)
+	}
+}
+
 func TestStaleSearchManagerResultIsIgnored(t *testing.T) {
 	m := New()
 	m.managers = []pkgmgr.Manager{delayedSearchManager{name: "winget"}}
@@ -144,6 +190,110 @@ func TestStaleSearchManagerResultIsIgnored(t *testing.T) {
 	if len(m.results) != 0 {
 		t.Fatalf("stale manager result leaked into new search: %+v", m.results)
 	}
+}
+
+func TestSearchWithNoManagersFinishesWithoutLoading(t *testing.T) {
+	m := New()
+	m.tab = TabSearch
+	m.search.SetValue("git")
+
+	updated, cmd := m.runSearch()
+	m = updated.(Model)
+	if cmd != nil {
+		t.Fatal("search with no managers should not start async work")
+	}
+	if m.loading {
+		t.Fatal("search with no managers left the loading spinner running")
+	}
+	if !m.searched || m.lastQuery != "git" {
+		t.Fatalf("search with no managers did not finish: searched=%v query=%q", m.searched, m.lastQuery)
+	}
+	if len(m.searching) != 0 {
+		t.Fatalf("search with no managers left pending managers: %v", m.searching)
+	}
+	if m.status != "no package managers detected" {
+		t.Fatalf("status = %q, want no package managers detected", m.status)
+	}
+
+	m, _ = testPress(t, m, ctrlKey('q'))
+	if plain := stripANSI(m.View().Content); strings.Contains(plain, "Work is still running") {
+		t.Fatalf("idle exit confirmation reported phantom active work:\n%s", plain)
+	}
+}
+
+func TestCancelledSearchClearsPendingManagers(t *testing.T) {
+	start := func() (Model, tea.Cmd) {
+		m := New()
+		m.managers = []pkgmgr.Manager{
+			delayedSearchManager{name: "winget", delay: 5 * time.Second},
+			delayedSearchManager{name: "choco", delay: 5 * time.Second},
+		}
+		m.tab = TabSearch
+		m.search.SetValue("git")
+		updated, cmd := m.runSearch()
+		return updated.(Model), cmd
+	}
+	runBatch := func(t *testing.T, cmd tea.Cmd) func() {
+		t.Helper()
+		msg := cmd()
+		batch, ok := msg.(tea.BatchMsg)
+		if !ok {
+			t.Fatalf("search command returned %T, want tea.BatchMsg", msg)
+		}
+		var wg sync.WaitGroup
+		for _, sub := range batch {
+			if sub == nil {
+				continue
+			}
+			wg.Add(1)
+			go func(c tea.Cmd) {
+				defer wg.Done()
+				_ = c()
+			}(sub)
+		}
+		return wg.Wait
+	}
+
+	t.Run("esc cancels", func(t *testing.T) {
+		m, searchCmd := start()
+		if len(m.searching) != 2 {
+			t.Fatalf("search should mark both managers pending: %v", m.searching)
+		}
+		wait := runBatch(t, searchCmd)
+
+		m, cmd := testPress(t, m, tea.KeyPressMsg{Code: tea.KeyEscape})
+		if cmd != nil {
+			t.Fatal("esc should not return a command while cancelling a search")
+		}
+		if m.loading || len(m.searching) != 0 {
+			t.Fatalf("cancelled search left loading=%v searching=%v", m.loading, m.searching)
+		}
+		done := make(chan struct{})
+		go func() {
+			wait()
+			close(done)
+		}()
+		select {
+		case <-done:
+		case <-time.After(2 * time.Second):
+			t.Fatal("cancelled search commands did not stop")
+		}
+
+		m, _ = testPress(t, m, ctrlKey('q'))
+		if plain := stripANSI(m.View().Content); strings.Contains(plain, "Work is still running") {
+			t.Fatalf("cancelled search left phantom active work:\n%s", plain)
+		}
+	})
+
+	t.Run("new load supersedes", func(t *testing.T) {
+		m, _ := start()
+		if cmd := m.startInstalled(); cmd == nil {
+			t.Fatal("startInstalled returned nil")
+		}
+		if len(m.searching) != 0 {
+			t.Fatalf("superseded search left pending managers: %v", m.searching)
+		}
+	})
 }
 
 func TestSearchManagerTimesOutPerManager(t *testing.T) {
