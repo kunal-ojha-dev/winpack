@@ -889,3 +889,70 @@ func TestAllWriteArgsAreNonInteractive(t *testing.T) {
 - [x] **Step 3: Implement** the manager gate/retry and error attribution, per-manager row merge, stale-tab tracking, and auto-load on tab switch.
 - [x] **Step 4: Run** all gates — PASS.
 - [x] **Step 5: Commit** `fix: retry transient winget errors and keep installed rows fresh`.
+
+### Task 35: Fix command input sizing and stream search results
+
+**Files:**
+- Modify: `internal/ui/app.go`, `internal/ui/tabs.go`
+- Modify: `internal/ui/search_test.go`
+
+**Interfaces:** search and filter inputs are sized from terminal width on resize and before input updates; each manager emits `SearchManagerMsg` progressively with its own 30 s timeout, per-manager pending state, and stale-search cancellation.
+
+- [x] **Step 1: Write failing tests** for search/filter input width after resize and compact layouts, progressive per-manager results, pending manager state, timeout, and stale-search cancellation.
+- [x] **Step 2: Run** `go test ./internal/ui` - FAIL.
+- [x] **Step 3: Implement** unconditional input sizing and streaming per-manager search commands with `searchTimeout = 30s`.
+- [x] **Step 4: Run** `go test ./internal/ui` - PASS.
+- [x] **Step 5: Commit** `fix(ui): size search and filter inputs from terminal width` and `perf(ui): stream search results per manager`.
+
+### Task 36: Treat reduced and empty search output as no matches
+
+**Files:**
+- Modify: `internal/pkgmgr/scoop/parse.go`, `internal/pkgmgr/choco/choco.go`, `internal/pkgmgr/errors.go`
+- Modify/add tests and fixtures in `internal/pkgmgr/scoop`, `internal/pkgmgr/choco`, `internal/pkgmgr`
+
+**Interfaces:** Scoop's "Results from other known buckets" reduced `Name Source` table and Chocolatey's zero-package output return an empty successful search; unrelated failures still error; `ManagerError` does not repeat an existing manager prefix.
+
+- [x] **Step 1: Write failing tests** for Scoop other-buckets output, Chocolatey empty/zero-package output and exit 0, genuine failures, and deduped `ManagerError` prefixes.
+- [x] **Step 2: Run** `go test ./internal/pkgmgr/...` - FAIL.
+- [x] **Step 3: Implement** scoped no-match handling in Scoop and Chocolatey plus `ManagerError.Error()` prefix deduplication.
+- [x] **Step 4: Run** `go test ./internal/pkgmgr/...` - PASS.
+- [x] **Step 5: Commit** `fix(pkgmgr): treat empty search output as no matches`.
+
+### Task 37: Dim the workspace behind opaque modal overlays
+
+**Files:**
+- Modify: `internal/ui/app.go`, `internal/ui/workspace.go`, `internal/ui/workspace_test.go`
+
+**Interfaces:** modals render over the exact-size workspace dimmed toward Catppuccin Crust by blending cell colors to 35% retention; the modal box has an opaque Base background and clips safely from 20×5 upward.
+
+- [x] **Step 1: Write failing tests** asserting the dimmed workspace remains visible behind modals, the modal background is opaque Base, and all modal variants fit every size from 20×5 to 300×100.
+- [x] **Step 2: Run** `go test ./internal/ui` - FAIL.
+- [x] **Step 3: Implement** canvas/layer composition with `compositeModal`, `dimCanvas`, and `dimColor`; remove workspace replacement for overlays.
+- [x] **Step 4: Run** `go test ./internal/ui` - PASS.
+- [x] **Step 5: Commit** `feat(ui): dim workspace behind opaque modal overlays`.
+
+### Task 38: Confirm quit and upgrade-all, cancel tracked work, and clear the terminal
+
+**Files:**
+- Create: `internal/ui/lifecycle.go`, `internal/ui/exit_test.go`
+- Modify: `internal/ui/app.go`, `internal/ui/confirm.go`, `internal/ui/queue.go`, `internal/ui/tabs.go`, `internal/ui/keymap.go`, `internal/ui/workspace.go`
+- Modify: `internal/ui/workspace_test.go`, `internal/ui/updates_test.go`, `internal/ui/keymap_test.go`, `internal/ui/review_fixes_test.go`
+- Modify: `cmd/winpack/main.go`, `cmd/winpack/main_test.go`
+
+**Interfaces:** `ctrl+c` is ignored everywhere and `ctrl+q` always opens exit confirmation; confirmed exit cancels and waits for every tracked detect/load/search/write/elevated command without timeout; boot and confirmed exit clear the visible screen inline while preserving scrollback; `U` opens an upgrade-all confirmation listing managers; bulk upgrade outcomes include `Cancelled` and stop before the next manager on cancellation.
+
+- [x] **Step 1: Write failing tests** for ignored `ctrl+c`, non-quitting `q`, exit confirmation/dismissal restoring state, active-work/UAC warnings, tracked cancellation and stubborn-work waits, unexecuted command discarding, idempotent fallback `Shutdown()`, boot clear, upgrade-all confirmation/cancellation, cancelled summary, and modal layout variants.
+- [x] **Step 2: Run** `go test ./internal/ui ./cmd/winpack` - FAIL.
+- [x] **Step 3: Implement** the shared lifecycle tracker, tracked commands and guards, exit/cancelling and upgrade-all modals, bulk cancellation outcomes, `tea.Sequence` clear flows, `bootClear`, OS interrupt filter, and post-`Run` shutdown fallback.
+- [x] **Step 4: Run** `gofmt -l .`, `go vet ./...`, `golangci-lint run`, `go test ./... -count=1` - PASS.
+- [x] **Step 5: Commit** `feat(ui): confirm quit and upgrade-all, drain work before exit`.
+
+### Task 39: Docs and work report for quit, confirmations, and streaming search
+
+**Files:**
+- Modify: `README.md`, `docs/ui.md`, `docs/architecture.md`, `plan.md`
+- Create: `work-reports/2026-12-29.md`
+
+- [x] **Step 1: Document** `ctrl+q` confirmation, ignored `ctrl+c`, `q` behavior, boot/exit clear, lifecycle drain, dimmed opaque modals, upgrade-all confirmation/cancellation, streaming search, and no-match behavior.
+- [x] **Step 2: Run** all gates: `gofmt -l .`, `go vet ./...`, `golangci-lint run`, `go test ./... -count=1` - PASS.
+- [x] **Step 3: Update** the work report and commit `docs: document quit confirmation and tracked shutdown`.

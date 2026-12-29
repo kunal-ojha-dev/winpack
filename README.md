@@ -92,17 +92,29 @@ palette, component map, and notice behavior.
 | `i` | Install the selected package |
 | `x` | Uninstall the selected package |
 | `u` | Upgrade the selected package |
-| `U` | Upgrade all outdated packages on every manager |
+| `U` | Open the confirmation to upgrade all outdated packages on every manager |
 | `r` | Refresh the active tab |
 | `esc` | Cancel the active operation, close a filter/overlay, or exit query editing |
 | `?` | Toggle the full keyboard help overlay |
-| `y` / `enter` | Confirm the pending operation |
-| `ctrl+c` | Quit |
+| `y` / `enter` | Confirm the pending operation, upgrade-all, or exit |
+| `n` | Dismiss a confirmation overlay (same as `esc`) |
+| `ctrl+q` | Quit (always asks for confirmation) |
 
-The confirmation overlay shows the exact command that will run. When an
-operation starts, its output streams into the log pane; `esc` cancels it.
-Queued operations run one at a time, and the package list refreshes after every
-outcome so cancelled or failed writes do not leave stale rows.
+`ctrl+c` is ignored everywhere, including inputs and modals, and plain `q` no
+longer quits (`q` still closes help and summary). The exit confirmation warns
+when work is active; confirming cancels queued operations, running operations,
+loads, searches, and elevated Chocolatey helpers, then waits for them to stop
+before quitting. `esc` or `n` dismisses the exit confirmation without changing
+the underlying screen.
+
+winpack clears the visible terminal when it starts and after a confirmed exit
+while preserving scrollback. The confirmation overlay shows the exact command
+that will run. When an operation starts, its output streams into the log pane;
+`esc` cancels it, and `esc` during a bulk upgrade stops before the next
+manager. Queued operations run one at a time, and the package list refreshes
+after every outcome so cancelled or failed writes do not leave stale rows.
+Search results stream in per manager as each CLI finishes instead of waiting
+for the slowest manager, and a new query cancels stale searches.
 
 ## Elevation behavior
 

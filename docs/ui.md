@@ -62,14 +62,19 @@ and session log.
 The footer shows the current status on the left (including the loading spinner
 while a load is in flight) and contextual key hints on the right. Hints are
 ordered by priority and dropped from the right when the terminal is too narrow.
-They reflect the active mode: confirmation, summary, help, filter editing,
-running operation and queue, focused search, Updates tab, Search tab, or the
-default Installed tab.
+They reflect the active mode: cancelling exit, exit confirmation, upgrade-all
+confirmation, operation confirmation, summary, help, filter editing, running
+operation and queue, focused search, Updates tab, Search tab, or the default
+Installed tab.
 
 The one-line command strip renders the search input for the Search tab, the
 filter input while editing, or the committed `filter: <query>` summary. The
 search field is focused when entering Search; its placeholder is `type a
-query, then press enter`.
+query, then press enter`. Search command strip inputs are sized from the
+terminal width on resize and before every input update so they stay usable in
+compact layouts. Each manager's results stream in as a `SearchManagerMsg` with
+its own 30-second timeout and per-manager pending state; a new query cancels
+stale searches.
 
 ## Notices and errors
 
@@ -112,9 +117,11 @@ still wrapping the original error for `errors.Is`/`errors.As`.
 
 ## Modals
 
-Confirmation, bulk-upgrade summary, and keyboard help overlays replace the
-workspace view with a centered rounded box (lavender border). The title uses
-bold lavender text, the exact command preview sits in a mantle code block with
+Confirmation, upgrade-all confirmation, exit confirmation/cancelling, summary,
+and keyboard help overlays keep the workspace visible underneath, dimmed
+toward Crust by blending cell colors to 35% retention, and draw a centered
+opaque Mocha Base rounded box (lavender border) on top. The title uses bold
+lavender text, the exact command preview sits in a mantle code block with
 text foreground, and UAC warnings use bold peach text. Modal content wraps on
 word boundaries to leave a one-cell gutter on each side of the terminal, so
 long commands such as `--disable-interactivity` remain visible rather than
@@ -122,9 +129,21 @@ being clipped; oversized modals clip safely to the terminal height and width.
 
 Confirm shows `Confirm <kind>`, `Run this command?`, the exact argv joined as a
 command, the UAC warning when elevation is required, and `y / enter run` /
-`esc cancel`. Summary lists one line per manager (`upgraded`,
-`failed: <error>`, or `skipped (not supported)`) and `enter / esc close`. Help
-shows `Keyboard shortcuts`, the grouped full keymap, and `? / esc close`.
+`esc cancel`. Upgrade-all confirmation lists detected managers in execution
+order with skipped managers marked, warns that commands run unattended and
+Chocolatey may raise UAC, and offers `y / enter upgrade all` / `esc / n
+cancel`. Exit confirmation shows `Quit winpack?`; when work is active it warns
+that running work will be cancelled, counts queued operations, and notes that
+an active elevated Chocolatey helper will be cancelled and waited for (dismiss
+any open UAC prompt). Accepting enters the non-dismissible `Cancelling work…`
+state until tracked work has stopped, then clears the screen and quits.
+Summary lists one line per manager (`upgraded`, `failed: <error>`, `cancelled`,
+or `skipped (not supported)`) and `enter / esc close`. Help shows `Keyboard
+shortcuts`, the grouped full keymap, and `? / esc close`.
+
+`ctrl+c` is ignored everywhere; `ctrl+q` is the only quit key. Plain `q` no
+longer quits, but still closes help and summary. A confirmation dismissed with
+`esc` or `n` restores the underlying modal, focus, or input unchanged.
 
 ## Palette
 
@@ -167,7 +186,8 @@ Sapphire, and up-to-date Green. Errors use Red; UAC warnings use Peach.
 | `internal/ui/theme.go` | Catppuccin Mocha palette, semantic styles, table/input/help/spinner style structs, source colors. |
 | `internal/ui/table.go` | Adaptive table columns, package rows, selection, source labels and outdated arrow. |
 | `internal/ui/notices.go` | Per-tab load errors, active error collection, single-line notice text. |
-| `internal/ui/confirm.go`, `help.go` | Confirmation, bulk summary, and help modal renderers plus open/close state helpers. |
+| `internal/ui/confirm.go`, `help.go` | Operation, upgrade-all, exit/cancelling, summary, and help modal renderers plus open/close state helpers. |
+| `internal/ui/lifecycle.go` | Shared root context, tracked command registry, confirmed exit wait/drain, and boot/exit clear-screen helpers. |
 | `internal/ui/search.go`, `filter.go` | Search and filter text inputs, placeholder/filter rendering, fuzzy matching. |
 | `internal/ui/tabs.go`, `keymap.go` | Tab constants/messages/load commands and the unified keymap used by help and footer hints. |
 | `internal/ui/log.go` | Activity line append, session log mirroring, bottom pinning. |

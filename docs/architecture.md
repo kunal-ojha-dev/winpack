@@ -71,19 +71,26 @@ and duplicate names.
 1. Startup runs `pkgmgr.Available`, probing every manager's `Detect`
    concurrently (15 s per-manager timeout) in a `tea.Cmd`, and emits
    `ManagersMsg`.
-2. Tab data loads through `pkgmgr.InstalledAll`, `SearchAll`, and `UpdatesAll`.
-   Each manager runs concurrently via `errgroup.WithContext` with its own 90 s
-   timeout; failures become `pkgmgr.ManagerError` values (manager name plus
-   wrapped cause) while healthy results survive. Results are sorted by source
-   then name and deduplicated by key. The UI merges fresh rows from successful
+2. Tab data loads through `pkgmgr.InstalledAll` and `pkgmgr.UpdatesAll`; each
+   manager runs concurrently via `errgroup.WithContext` with its own 90 s
+   timeout. Search streams instead: each manager runs as its own command with
+   a 30 s timeout and emits a `SearchManagerMsg` as it finishes, so fast
+   managers appear immediately and a new query cancels stale searches.
+   Failures become `pkgmgr.ManagerError` values (manager name plus wrapped
+   cause) while healthy results survive. Results are sorted by source then
+   name and deduplicated by key. The UI merges fresh rows from successful
    managers with previous rows from failed managers, so a partial failure never
    collapses the table to one manager's rows.
-3. Messages are typed structs in `ui` (`InstalledMsg`, `SearchResultsMsg`,
+3. Messages are typed structs in `ui` (`InstalledMsg`, `SearchManagerMsg`,
    `UpdatesMsg`, `LineMsg`, `DoneMsg`, `BulkDoneMsg`). There is no stringly
    typed routing.
 4. One root model owns tabs (state, not separate programs), the active filter
-   and sort key, confirmation/summary/help overlays, the operation queue, and
-   the cancel function for the running operation.
+   and sort key, operation/upgrade-all/exit confirmations, the summary/help
+   overlays, the operation queue, the cancel function for the running
+   operation, and the shared lifecycle tracker. The tracker owns the root
+   context for every detect, load, search, and write command and counts
+   registered/active commands so confirmed exit can cancel and wait for all of
+   them (including elevated Chocolatey helpers) before quitting.
 5. `View()` is pure: it only formats model state and never performs I/O or
    mutations. `layout.go` computes responsive `Rect` regions for compact,
    narrow, medium, and wide terminals, including optional command/notice
@@ -110,9 +117,32 @@ Winget-backed managers serialize all `winget.exe` invocations and retry read
 commands twice on winget's transient internal error (`0x8A150001`); writes are
 never retried. Persistent failures surface as readable manager errors.
 
-`U` starts a bulk upgrade when idle. Each manager implementing `BulkUpgrader`
-runs sequentially, streamed line-by-line into the log pane, and failures are
-recorded in a summary overlay without stopping the remaining managers.
+`U` validates the request (managers exist, no operation is running, and at
+least one manager supports bulk upgrade) and opens an upgrade-all confirmation
+listing managers in order. Accepting starts a bulk upgrade; each manager
+implementing `BulkUpgrader` runs sequentially, streamed line-by-line into the
+log pane, and failures are recorded in a summary overlay without stopping the
+remaining managers. `esc` cancels the active context, stops the loop before the
+next manager, and records cancelled remaining managers in the summary.
+
+## Quit and terminal lifecycle
+
+`ctrl+c` is ignored everywhere, including inside inputs and modals; the main
+program also filters Bubble Tea's OS interrupt messages. `ctrl+q` is the only
+quit key and always opens an exit confirmation without mutating underlying
+screen, modal, or focus state. `esc`/`n` dismisses it; `y`/`enter` enters a
+non-dismissible cancelling state, discards the queue, closes the lifecycle
+tracker (rejecting or skipping new work), and cancels the root context. A
+dedicated wait command blocks until every registered command has finished, then
+the model blanks its view, clears the visible screen, and quits. There is no
+timeout force-quit. `main` also calls the idempotent model `Shutdown()` after
+`Program.Run` returns for any reason, which seals unexecuted commands and waits
+for active ones before closing the log file.
+
+On startup, `main` enables the boot clear: the initial view is empty, a clear
+command erases the visible screen, and then the workspace renders and detection
+begins. Both boot and exit clears stay in Bubble Tea's inline renderer, so
+scrollback is preserved; no alternate screen is used.
 
 ## Elevation
 
