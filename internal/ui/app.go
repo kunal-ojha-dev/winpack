@@ -70,6 +70,8 @@ type Model struct {
 	updatesLoaded  bool
 	searched       bool
 	lastQuery      string
+	searching      map[string]struct{}
+	searchErrs     []error
 
 	queue       []pkgmgr.Op
 	confirm     *pkgmgr.Op
@@ -144,6 +146,10 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 	case InstalledMsg:
 		m.applyInstalled(msg)
+		return m, nil
+
+	case SearchManagerMsg:
+		m.applySearchManager(msg)
 		return m, nil
 
 	case SearchResultsMsg:
@@ -514,7 +520,18 @@ func (m *Model) startInstalled() tea.Cmd {
 
 func (m *Model) startSearch(query string) tea.Cmd {
 	ctx, gen := m.beginLoad(TabSearch, "searching for "+query+"…")
-	return tea.Batch(m.spinner.Tick, searchCmd(ctx, m.managers, query, gen))
+	m.lastQuery = query
+	m.searched = false
+	m.results = nil
+	m.searchErrs = nil
+	m.searching = make(map[string]struct{}, len(m.managers))
+	cmds := make([]tea.Cmd, 0, len(m.managers)+1)
+	cmds = append(cmds, m.spinner.Tick)
+	for _, manager := range m.managers {
+		m.searching[manager.Name()] = struct{}{}
+		cmds = append(cmds, searchManagerCmd(ctx, manager, query, gen))
+	}
+	return tea.Batch(cmds...)
 }
 
 func (m *Model) startUpdates() tea.Cmd {
@@ -645,6 +662,8 @@ func (m *Model) applySearch(msg SearchResultsMsg) {
 	if m.isStaleLoad(msg.gen) {
 		return
 	}
+	m.searching = nil
+	m.searchErrs = nil
 	m.finishLoad(TabSearch, msg.Errs, "some managers failed")
 	m.searched = true
 	m.lastQuery = msg.Query
@@ -655,6 +674,57 @@ func (m *Model) applySearch(msg SearchResultsMsg) {
 	if len(msg.Errs) == 0 {
 		m.status = fmt.Sprintf("%d results for %q", len(m.results), msg.Query)
 	}
+}
+
+// applySearchManager merges one manager's search result as soon as it arrives
+// and finishes the load only after every manager has reported.
+func (m *Model) applySearchManager(msg SearchManagerMsg) {
+	if m.isStaleLoad(msg.gen) {
+		return
+	}
+	delete(m.searching, msg.Manager)
+	if len(msg.Packages) > 0 {
+		m.results = appendUniquePackages(m.results, msg.Packages)
+	}
+	if msg.Err != nil {
+		m.searchErrs = append(m.searchErrs, msg.Err)
+	}
+	m.setTabErrors(TabSearch, m.searchErrs)
+	m.refreshTable()
+
+	if len(m.searching) > 0 {
+		pending := make([]string, 0, len(m.searching))
+		for name := range m.searching {
+			pending = append(pending, name)
+		}
+		sort.Strings(pending)
+		m.status = fmt.Sprintf("searching for %s… (%s)", msg.Query, strings.Join(pending, ", "))
+		return
+	}
+
+	m.finishLoad(TabSearch, m.searchErrs, "some managers failed")
+	m.searched = true
+	m.lastQuery = msg.Query
+	if len(m.searchErrs) == 0 {
+		m.status = fmt.Sprintf("%d results for %q", len(m.results), msg.Query)
+	}
+}
+
+// appendUniquePackages appends rows whose key is not already present.
+func appendUniquePackages(dst, add []pkgmgr.Package) []pkgmgr.Package {
+	seen := make(map[string]struct{}, len(dst)+len(add))
+	for _, pkg := range dst {
+		seen[pkg.Key()] = struct{}{}
+	}
+	for _, pkg := range add {
+		key := pkg.Key()
+		if _, dup := seen[key]; dup {
+			continue
+		}
+		seen[key] = struct{}{}
+		dst = append(dst, pkg)
+	}
+	return dst
 }
 
 func (m *Model) applyUpdates(msg UpdatesMsg) {

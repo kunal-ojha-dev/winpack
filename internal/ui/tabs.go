@@ -2,11 +2,16 @@ package ui
 
 import (
 	"context"
+	"time"
 
 	tea "charm.land/bubbletea/v2"
 
 	"winpack/internal/pkgmgr"
 )
+
+// searchTimeout bounds one manager's search so a slow CLI cannot hold the
+// whole search open indefinitely. Other managers stream in as they finish.
+const searchTimeout = 30 * time.Second
 
 // Tab identifies the active top-level view.
 type Tab int
@@ -36,10 +41,20 @@ type InstalledMsg struct {
 }
 
 // SearchResultsMsg carries the merged result of every manager's Search call.
+// Progressive searches use SearchManagerMsg instead.
 type SearchResultsMsg struct {
 	Query    string
 	Packages []pkgmgr.Package
 	Errs     []error
+	gen      int
+}
+
+// SearchManagerMsg reports one manager's contribution to a progressive search.
+type SearchManagerMsg struct {
+	Manager  string
+	Query    string
+	Packages []pkgmgr.Package
+	Err      error
 	gen      int
 }
 
@@ -85,11 +100,29 @@ func loadInstalledCmd(ctx context.Context, managers []pkgmgr.Manager, gen int) t
 	}
 }
 
-// searchCmd queries every manager in parallel for query.
-func searchCmd(ctx context.Context, managers []pkgmgr.Manager, query string, gen int) tea.Cmd {
+// searchManagerCmd queries one manager and reports its result independently.
+func searchManagerCmd(ctx context.Context, manager pkgmgr.Manager, query string, gen int) tea.Cmd {
+	return searchManagerCmdWithTimeout(ctx, manager, query, gen, searchTimeout)
+}
+
+// searchManagerCmdWithTimeout is searchManagerCmd with an injectable timeout
+// for tests.
+func searchManagerCmdWithTimeout(ctx context.Context, manager pkgmgr.Manager, query string, gen int, timeout time.Duration) tea.Cmd {
 	return func() tea.Msg {
-		pkgs, errs := pkgmgr.SearchAll(ctx, managers, query)
-		return SearchResultsMsg{Query: query, Packages: pkgs, Errs: errs, gen: gen}
+		probeCtx, cancel := context.WithTimeout(ctx, timeout)
+		defer cancel()
+
+		pkgs, err := manager.Search(probeCtx, query)
+		if err != nil {
+			err = &pkgmgr.ManagerError{Manager: manager.Name(), Err: err}
+		}
+		return SearchManagerMsg{
+			Manager:  manager.Name(),
+			Query:    query,
+			Packages: pkgs,
+			Err:      err,
+			gen:      gen,
+		}
 	}
 }
 
