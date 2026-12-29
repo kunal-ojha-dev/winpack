@@ -178,6 +178,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	// Everything else belongs to the focused widget (cursor blink, mouse
 	// events, and future table messages).
 	if m.tab == TabSearch {
+		m.sizeCommandInputs()
 		var cmd tea.Cmd
 		m.search, cmd = m.search.Update(msg)
 		return m, cmd
@@ -296,6 +297,7 @@ func (m Model) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 			return m, nil
 		}
 
+		m.sizeCommandInputs()
 		var cmd tea.Cmd
 		m.filterInput, cmd = m.filterInput.Update(msg)
 		m.refreshTable()
@@ -377,6 +379,7 @@ func (m Model) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 			return m.runSearch()
 		}
 
+		m.sizeCommandInputs()
 		var cmd tea.Cmd
 		m.search, cmd = m.search.Update(msg)
 		return m, cmd
@@ -691,6 +694,16 @@ func (m *Model) finishLoad(tab Tab, errs []error, failureStatus string) {
 	}
 }
 
+// sizeCommandInputs keeps the stored search and filter widgets wide enough
+// for the terminal even while their command strip is hidden. The render path
+// uses a copy of each widget, so sizing only during render would leave the
+// stored scroll offsets stuck at an old width.
+func (m *Model) sizeCommandInputs() {
+	width := max(m.width-4, 1)
+	m.search.SetWidth(width)
+	m.filterInput.SetWidth(width)
+}
+
 func (m *Model) resize(width, height int) {
 	m.width = width
 	m.height = height
@@ -708,8 +721,7 @@ func (m *Model) resize(width, height int) {
 	m.log.SetWidth(logWidth)
 	m.log.SetHeight(max(activityContent.Height, 0))
 
-	searchWidth := max(lay.Command.Width-3, 1)
-	m.search.SetWidth(searchWidth)
+	m.sizeCommandInputs()
 	m.help.SetWidth(w)
 
 	tableWidth := max(tableContent.Width, 1)
