@@ -4,6 +4,7 @@ package choco
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -80,9 +81,33 @@ func (m *manager) Search(ctx context.Context, query string) ([]pkgmgr.Package, e
 	}
 	data, err := m.output(ctx, "search", query, "--limit-output")
 	if err != nil {
+		if isNoMatchSearch(data, err) {
+			return nil, nil
+		}
 		return nil, err
 	}
-	return parseLimitOutput(data)
+	pkgs, parseErr := parseLimitOutput(data)
+	if parseErr != nil && isNoMatchOutput(data) {
+		return nil, nil
+	}
+	return pkgs, parseErr
+}
+
+// isNoMatchOutput reports whether Chocolatey's output says the search matched
+// nothing.
+func isNoMatchOutput(data []byte) bool {
+	text := strings.ToLower(string(data))
+	return strings.Contains(text, "0 packages found") ||
+		strings.Contains(text, "no packages found")
+}
+
+// isNoMatchSearch reports whether a failed search simply matched nothing.
+// Cancellation and deadline errors are always real failures.
+func isNoMatchSearch(data []byte, err error) bool {
+	if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
+		return false
+	}
+	return isNoMatchOutput(data)
 }
 
 // Updates implements pkgmgr.Manager.
@@ -173,8 +198,6 @@ var (
 
 func (m *manager) output(ctx context.Context, args ...string) ([]byte, error) {
 	var out bytes.Buffer
-	if _, err := m.run(ctx, runner.Spec{Name: "choco", Args: args}, &out); err != nil {
-		return nil, err
-	}
-	return out.Bytes(), nil
+	_, err := m.run(ctx, runner.Spec{Name: "choco", Args: args}, &out)
+	return out.Bytes(), err
 }

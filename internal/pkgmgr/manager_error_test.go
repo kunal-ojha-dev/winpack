@@ -49,6 +49,16 @@ func TestManagerErrorIdentifiesFailingManager(t *testing.T) {
 		}
 	})
 
+	t.Run("already prefixed manager error is not doubled", func(t *testing.T) {
+		err := &ManagerError{Manager: "scoop", Err: errors.New("scoop: table header not found")}
+		if got := err.Error(); got != "scoop: table header not found" {
+			t.Fatalf("error text = %q, want single scoop prefix", got)
+		}
+		if !strings.Contains(err.Error(), "table header not found") {
+			t.Fatalf("detail lost: %q", err.Error())
+		}
+	})
+
 	t.Run("detection", func(t *testing.T) {
 		managers := []Manager{
 			detectFailFake{parallelFake: parallelFake{name: "winget"}, detectErr: boom},

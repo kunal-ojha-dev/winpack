@@ -30,6 +30,25 @@ func TestSearchNoMatchesIsEmpty(t *testing.T) {
 	}
 }
 
+func TestSearchOtherBucketsIsEmpty(t *testing.T) {
+	output := readFixture(t, "testdata/search_other_buckets.txt")
+	m := &manager{
+		run: func(_ context.Context, _ runner.Spec, out io.Writer) (runner.Result, error) {
+			_, _ = out.Write(output)
+			return runner.Result{ExitCode: 0}, nil
+		},
+		lookPath: runner.LookPath,
+	}
+
+	pkgs, err := m.Search(context.Background(), "obsidian")
+	if err != nil {
+		t.Fatalf("other-buckets search should not error: %v", err)
+	}
+	if len(pkgs) != 0 {
+		t.Fatalf("other-buckets search returned rows: %+v", pkgs)
+	}
+}
+
 func TestSearchFailureStillErrors(t *testing.T) {
 	boom := errors.New("exit status 1")
 	m := &manager{

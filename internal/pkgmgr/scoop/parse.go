@@ -1,6 +1,7 @@
 package scoop
 
 import (
+	"errors"
 	"fmt"
 	"regexp"
 	"strings"
@@ -11,11 +12,16 @@ import (
 
 const source = "scoop"
 
+// errTableHeaderNotFound reports that output did not contain the table header
+// a parser expects.
+var errTableHeaderNotFound = errors.New("table header not found")
+
 var (
-	listHeader   = regexp.MustCompile(`^Name\s+Version\s+Source\s+Updated\s+Info$`)
-	searchHeader = regexp.MustCompile(`^Name\s+Version\s+Source\s+Binaries$`)
-	statusHeader = regexp.MustCompile(`^Name\s+Installed Version\s+Latest Version\s+Missing Dependencies\s+Info$`)
-	versionLine  = regexp.MustCompile(`^v(\d+\.\d+\.\d+)`)
+	listHeader         = regexp.MustCompile(`^Name\s+Version\s+Source\s+Updated\s+Info$`)
+	searchHeader       = regexp.MustCompile(`^Name\s+Version\s+Source\s+Binaries$`)
+	otherBucketsHeader = regexp.MustCompile(`^Name\s+Source$`)
+	statusHeader       = regexp.MustCompile(`^Name\s+Installed Version\s+Latest Version\s+Missing Dependencies\s+Info$`)
+	versionLine        = regexp.MustCompile(`^v(\d+\.\d+\.\d+)`)
 )
 
 var (
@@ -52,9 +58,11 @@ func parseList(data []byte) ([]pkgmgr.Package, error) {
 	})
 }
 
-// parseSearch parses `scoop search <query>`.
+// parseSearch parses `scoop search <query>`. When no local bucket matches,
+// Scoop may print a reduced "other known buckets" table; those apps are not
+// installable from the current buckets, so they count as zero local results.
 func parseSearch(data []byte) ([]pkgmgr.Package, error) {
-	return parseTable(data, tableSpec{
+	pkgs, err := parseTable(data, tableSpec{
 		header:  searchHeader,
 		columns: searchColumns,
 		build: func(fields []string) (pkgmgr.Package, error) {
@@ -70,6 +78,26 @@ func parseSearch(data []byte) ([]pkgmgr.Package, error) {
 			}, nil
 		},
 	})
+	if err != nil && errors.Is(err, errTableHeaderNotFound) && isOtherBucketsOutput(data) {
+		return nil, nil
+	}
+	return pkgs, err
+}
+
+// isOtherBucketsOutput reports whether data is Scoop's reduced table of
+// results from buckets the user has not added.
+func isOtherBucketsOutput(data []byte) bool {
+	lines := strings.Split(string(data), "\n")
+	for i, raw := range lines {
+		line := runner.Sanitize(raw)
+		if strings.Contains(strings.ToLower(line), "results from other known buckets") {
+			return true
+		}
+		if otherBucketsHeader.MatchString(line) && i+1 < len(lines) && isRule(runner.Sanitize(lines[i+1])) {
+			return true
+		}
+	}
+	return false
 }
 
 // parseStatus parses `scoop status`.
@@ -114,8 +142,8 @@ func parseTable(data []byte, spec tableSpec) ([]pkgmgr.Package, error) {
 		if strings.TrimSpace(string(data)) == "" {
 			return nil, nil
 		}
-		return nil, fmt.Errorf("scoop: table header not found; expected columns: %s",
-			strings.Join(spec.columns, ", "))
+		return nil, fmt.Errorf("scoop: %w; expected columns: %s",
+			errTableHeaderNotFound, strings.Join(spec.columns, ", "))
 	}
 
 	var pkgs []pkgmgr.Package

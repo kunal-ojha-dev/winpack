@@ -1,6 +1,9 @@
 package pkgmgr
 
-import "errors"
+import (
+	"errors"
+	"strings"
+)
 
 var (
 	// ErrNotSupported reports that a manager cannot perform the requested
@@ -20,7 +23,11 @@ type ManagerError struct {
 // Error implements error using the same "manager: detail" shape used in logs
 // and notices.
 func (e *ManagerError) Error() string {
-	return e.Manager + ": " + e.Err.Error()
+	detail := e.Err.Error()
+	if strings.HasPrefix(detail, e.Manager+": ") {
+		return detail
+	}
+	return e.Manager + ": " + detail
 }
 
 // Unwrap exposes the manager's original error for errors.Is and errors.As.

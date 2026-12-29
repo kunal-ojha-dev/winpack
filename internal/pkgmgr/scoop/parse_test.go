@@ -67,6 +67,16 @@ func TestParseSearch(t *testing.T) {
 	}
 }
 
+func TestParseSearchOtherBucketsIsEmpty(t *testing.T) {
+	got, err := parseSearch(readFixture(t, "testdata/search_other_buckets.txt"))
+	if err != nil {
+		t.Fatalf("other-buckets output should not error: %v", err)
+	}
+	if len(got) != 0 {
+		t.Fatalf("other-buckets output should produce no local results, got %+v", got)
+	}
+}
+
 func TestParseStatus(t *testing.T) {
 	got, err := parseStatus(readFixture(t, "testdata/status.txt"))
 	if err != nil {
@@ -194,6 +204,7 @@ func FuzzParseTable(f *testing.F) {
 	f.Add([]byte(""))
 	f.Add(readFixture(f, "testdata/list.txt"))
 	f.Add(readFixture(f, "testdata/search.txt"))
+	f.Add(readFixture(f, "testdata/search_other_buckets.txt"))
 	f.Add(readFixture(f, "testdata/status.txt"))
 	f.Add([]byte("Name Version Source\r\n---- ------- ------\r\n7zip 24.09 main\r\n"))
 

@@ -1,0 +1,6 @@
+Results from other known buckets...
+(add them using 'scoop bucket add <bucket name>')
+
+Name     Source
+----     ------
+obsidian extras
