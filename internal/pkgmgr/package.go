@@ -8,7 +8,7 @@ type Package struct {
 	ID        string // manager-native identifier (winget Id, choco/scoop name)
 	Version   string // installed or search-result version
 	Latest    string // newest known version, empty when unknown
-	Source    string // manager name: "winget", "choco", "scoop"
+	Source    string // manager name: "winget", "choco", "scoop", "store"
 	Installed bool
 	Outdated  bool
 	Truncated bool // manager shortened a field with an ellipsis

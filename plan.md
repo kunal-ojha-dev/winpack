@@ -1010,3 +1010,18 @@ func TestAllWriteArgsAreNonInteractive(t *testing.T) {
 - [x] **Step 3: Implement** scoped empty-output detection in the Scoop parsers and manager read paths.
 - [x] **Step 4: Run** `gofmt -l .`, `go vet ./...`, `golangci-lint run`, `go test ./... -count=1`, `go test -race ./... -count=1` - PASS.
 - [x] **Step 5: Commit** `fix(scoop): treat empty list and status warnings as empty results`.
+
+### Task 44: Final release cleanup and distribution build
+
+**Files:**
+- Modify: `internal/ui/*`, `internal/pkgmgr/*`, `internal/runner/runner.go`, `internal/elevate/*`
+- Modify: `README.md`, `docs/architecture.md`, `docs/ui.md`, `.goreleaser.yaml`, `cmd/winpack/version.go`, `plan.md`, `work-reports/2026-12-30.md`
+
+**Interfaces:** no behavior change; removes the legacy `DoneMsg`/`SearchResultsMsg`/`LineMsg.Source` protocol, duplicate elevation fields, unused manager/fan-out metadata, unused runner fields, and the unread elevation completion marker. Corrects release and filter documentation and adds `-trimpath` to release builds.
+
+- [x] **Step 1: Update tests** to the live operation/search protocol and single `NeedsAdmin` flag; remove tests for deleted dead APIs; assert the elevated helper no longer writes a completion marker.
+- [x] **Step 2: Run** targeted package tests — initial failures for the removed elevation flag and helper signature, then PASS after implementation.
+- [x] **Step 3: Implement** the cleanup, documentation corrections, README install/release sections, and GoReleaser `-trimpath` setting.
+- [x] **Step 4: Run** `gofmt -l .`, `go vet ./...`, `golangci-lint run`, `go test ./... -count=1`, `go test -race ./... -count=1` - PASS.
+- [x] **Step 5: Commit** the UI, package-manager, runtime, and documentation cleanup.
+- [x] **Step 6: Build and verify** fresh `v0.1.0` windows amd64/arm64 release exes with `CGO_ENABLED=0`, `-trimpath`, and `-s -w`.

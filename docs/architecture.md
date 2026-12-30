@@ -78,12 +78,14 @@ and duplicate names.
    managers appear immediately and a new query cancels stale searches.
    Failures become `pkgmgr.ManagerError` values (manager name plus wrapped
    cause) while healthy results survive. Results are sorted by source then
-   name and deduplicated by key. The UI merges fresh rows from successful
-   managers with previous rows from failed managers, so a partial failure never
-   collapses the table to one manager's rows.
-3. Messages are typed structs in `ui` (`InstalledMsg`, `SearchManagerMsg`,
-   `UpdatesMsg`, `LineMsg`, `DoneMsg`, `BulkDoneMsg`). There is no stringly
-   typed routing.
+   name and deduplicated by key. For Installed and Updates, the UI merges fresh
+   rows from successful managers with previous rows from failed managers, so a
+   partial failure never collapses those tables to one manager's rows. Search
+   resets its result set for each query and streams successful managers' rows
+   into it, with failures shown as tab-scoped notices.
+3. Messages are typed structs in `ui` (`ManagersMsg`, `InstalledMsg`,
+   `SearchManagerMsg`, `UpdatesMsg`, `LineMsg`, `OpDoneMsg`, `BulkDoneMsg`).
+   There is no stringly typed routing.
 4. One root model owns tabs (state, not separate programs), the active filter
    and sort key, operation/upgrade-all/exit confirmations, the summary/help
    overlays, the operation queue, the cancel function for the running
@@ -165,12 +167,12 @@ Because the TUI always runs non-elevated:
    a runner `.ps1` (runs the choco command with its non-interactive flags,
    redirects all streams to the log file, and writes its exit code), an elevated
    helper `.ps1`, a non-elevated launcher `.ps1`, and marker files for
-   started/error/cancel/done.
+   started/error/decline/cancel.
 2. The launcher starts the elevated helper through
    `Start-Process -Verb RunAs -PassThru`, which raises the UAC prompt, records
    whether the helper started or why it failed, and waits. The helper spawns the
    runner and watches the cancel marker; on cancellation it terminates the
-   runner's process tree before writing the done marker.
+   runner's process tree before exiting.
 3. The tailer polls the log file, strips BOM/CR, and emits sanitized lines to
    the UI.
 4. Cancelling the operation writes the cancel marker and waits a short grace

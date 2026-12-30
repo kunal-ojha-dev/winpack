@@ -200,7 +200,7 @@ Sapphire, and up-to-date Green. Errors use Red; UAC warnings use Peach.
 | `internal/ui/notices.go` | Per-tab load errors, active error collection, single-line notice text. |
 | `internal/ui/confirm.go`, `help.go` | Operation, upgrade-all, exit/cancelling, summary, and help modal renderers plus open/close state helpers. |
 | `internal/ui/lifecycle.go` | Shared root context, tracked command registry, confirmed exit wait/drain, and boot/exit clear-screen helpers. |
-| `internal/ui/search.go`, `filter.go` | Search and filter text inputs, placeholder/filter rendering, fuzzy matching. |
+| `internal/ui/search.go`, `filter.go` | Search and filter text inputs, placeholder/filter rendering, case-insensitive subsequence matching. |
 | `internal/ui/tabs.go`, `keymap.go` | Tab constants/messages/load commands and the unified keymap used by help and footer hints. |
 | `internal/ui/log.go` | Activity line append, session log mirroring, bottom pinning. |
 

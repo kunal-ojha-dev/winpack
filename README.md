@@ -1,7 +1,8 @@
 # winpack
 
-`winpack` is a terminal UI for Windows that manages packages from **winget**,
-**Chocolatey**, and **Scoop** from one screen. It is built with
+`winpack` is a terminal UI for Windows that manages packages from **winget**
+(including the Microsoft Store source), **Chocolatey**, and **Scoop** from one
+screen. It is built with
 [Bubble Tea v2](https://github.com/charmbracelet/bubbletea) and released under
 the MIT license.
 
@@ -13,7 +14,7 @@ the MIT license.
 - Install, uninstall, and upgrade with a confirmation preview of the exact argv
 - Catppuccin Mocha multi-pane workspace with responsive layout, details pane,
   activity pane, and centered modals
-- Fuzzy filter (`/`) and column sorting (`s`)
+- Case-insensitive subsequence filter (`/`) and column sorting (`s`)
 - Contextual help (`?`) and a keymap-driven footer with responsive hints
 - One-line notices scoped to the active tab and logged to Activity
 - Remembers the last tab, sort key, filter, and help state in
@@ -27,14 +28,6 @@ the MIT license.
 - Go 1.27 to build from source
 
 ## Install
-
-From a published release (once the repository releases are live):
-
-```powershell
-winget install winpack
-scoop install winpack
-choco install winpack
-```
 
 Download `winpack_<version>_windows_<arch>.zip` from GitHub Releases, or build
 from source:
@@ -172,6 +165,20 @@ go run ./cmd/winpack
 
 Tests are offline by default; anything that invokes a real package manager
 lives behind the `integration` build tag.
+
+## Release builds
+
+Release archives for amd64 and arm64 are built by GoReleaser on `v*` tags with
+`CGO_ENABLED=0`, `-trimpath`, and `-s -w` stripping. To reproduce an amd64
+release build locally:
+
+```powershell
+$env:CGO_ENABLED = '0'
+go build -trimpath `
+  -ldflags="-s -w -X main.version=v0.1.0" `
+  -o dist\winpack-windows-amd64.exe `
+  ./cmd/winpack
+```
 
 ## License
 
