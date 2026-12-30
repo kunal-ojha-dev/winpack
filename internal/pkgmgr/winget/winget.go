@@ -34,6 +34,10 @@ const (
 // 0x8A150001.
 var wingetGate = make(chan struct{}, 1)
 
+// requiredColumns are present in every winget table. Other columns depend on
+// the feed and command and are parsed as optional.
+var requiredColumns = []string{"Name", "Id", "Version"}
+
 // noApplicationsFoundText is the message winget writes for an empty search.
 const noApplicationsFoundText = "no package found matching input criteria"
 
@@ -103,6 +107,12 @@ func (m *manager) managerName() string {
 	return m.name
 }
 
+// tableError prefixes a parse error with the manager's stable name so logs
+// identify which feed produced an unreadable table.
+func (m *manager) tableError(err error) error {
+	return fmt.Errorf("%s: %w", m.managerName(), err)
+}
+
 // managerFeed tolerates zero-value manager literals in package tests.
 func (m *manager) managerFeed() string {
 	if m.feed == "" {
@@ -144,9 +154,9 @@ func (m *manager) Installed(ctx context.Context) ([]pkgmgr.Package, error) {
 		return nil, err
 	}
 
-	pkgs, err := parseTable(data, []string{"Name", "Id", "Version", "Available", "Source"})
+	pkgs, err := parseTable(data, requiredColumns, []string{"Available", "Source"})
 	if err != nil {
-		return nil, emptyOrErr(data, err)
+		return nil, emptyOrErr(data, m.tableError(err))
 	}
 
 	for i := range pkgs {
@@ -180,9 +190,9 @@ func (m *manager) Search(ctx context.Context, query string) ([]pkgmgr.Package, e
 		return nil, fmt.Errorf("%s search: exit code %d", source, res.ExitCode)
 	}
 
-	pkgs, err := parseTable(data, []string{"Name", "Id", "Version", "Source"})
+	pkgs, err := parseTable(data, requiredColumns, []string{"Source"})
 	if err != nil {
-		return nil, emptyOrErr(data, err)
+		return nil, emptyOrErr(data, m.tableError(err))
 	}
 	for i := range pkgs {
 		pkgs[i].Source = m.managerName()
@@ -203,9 +213,9 @@ func (m *manager) Updates(ctx context.Context) ([]pkgmgr.Package, error) {
 		return nil, err
 	}
 
-	pkgs, err := parseTable(data, []string{"Name", "Id", "Version", "Available", "Source"})
+	pkgs, err := parseTable(data, requiredColumns, []string{"Available", "Source"})
 	if err != nil {
-		return nil, emptyOrErr(data, err)
+		return nil, emptyOrErr(data, m.tableError(err))
 	}
 	for i := range pkgs {
 		pkgs[i].Source = m.managerName()

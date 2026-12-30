@@ -35,7 +35,7 @@ func findByName(t *testing.T, pkgs []pkgmgr.Package, name string) pkgmgr.Package
 }
 
 func TestParseTableSearch(t *testing.T) {
-	got, err := parseTable(readFixture(t, "testdata/search.txt"), []string{"Name", "Id", "Version", "Source"})
+	got, err := parseTable(readFixture(t, "testdata/search.txt"), []string{"Name", "Id", "Version"}, []string{"Source"})
 	if err != nil {
 		t.Fatalf("parse: %v", err)
 	}
@@ -53,7 +53,7 @@ func TestParseTableSearch(t *testing.T) {
 }
 
 func TestParseTableList(t *testing.T) {
-	got, err := parseTable(readFixture(t, "testdata/list.txt"), []string{"Name", "Id", "Version", "Available", "Source"})
+	got, err := parseTable(readFixture(t, "testdata/list.txt"), []string{"Name", "Id", "Version"}, []string{"Available", "Source"})
 	if err != nil {
 		t.Fatalf("parse: %v", err)
 	}
@@ -89,7 +89,7 @@ func TestParseTableSkipsProgressNoise(t *testing.T) {
 		"   ██████▒▒▒▒  80%\r\n" +
 		"Foo       Foo.Bar   1.0\r\n")
 
-	got, err := parseTable(data, []string{"Name", "Id", "Version"})
+	got, err := parseTable(data, []string{"Name", "Id", "Version"}, nil)
 	if err != nil {
 		t.Fatalf("parse: %v", err)
 	}
@@ -102,7 +102,7 @@ func TestParseTableSkipsProgressNoise(t *testing.T) {
 }
 
 func TestParseTableNoHeaderReturnsError(t *testing.T) {
-	_, err := parseTable([]byte("just some text\r\n"), []string{"Name", "Id", "Version"})
+	_, err := parseTable([]byte("just some text\r\n"), []string{"Name", "Id", "Version"}, nil)
 	if err == nil {
 		t.Fatal("want error when the table header is missing")
 	}
@@ -111,12 +111,56 @@ func TestParseTableNoHeaderReturnsError(t *testing.T) {
 	}
 }
 
+func TestParseTableAllowsMissingOptionalColumns(t *testing.T) {
+	got, err := parseTable(readFixture(t, "testdata/search_msstore.txt"), []string{"Name", "Id", "Version"}, []string{"Available", "Source"})
+	if err != nil {
+		t.Fatalf("parse msstore table without optional columns: %v", err)
+	}
+	if len(got) != 3 {
+		t.Fatalf("want 3 msstore results, got %d: %+v", len(got), got)
+	}
+	first := got[0]
+	if first.Name != "My Git" || first.ID != "9NLVK2SL2SSP" || first.Version != "Unknown" {
+		t.Fatalf("unexpected msstore package: %+v", first)
+	}
+	if first.Outdated || first.Latest != "" {
+		t.Fatalf("missing Available column must leave package not outdated: %+v", first)
+	}
+}
+
+func TestSearchMissingTableHeaderNamesManager(t *testing.T) {
+	m := &manager{
+		run: func(_ context.Context, _ runner.Spec, out io.Writer) (runner.Result, error) {
+			_, _ = io.WriteString(out, "not a table\r\n")
+			return runner.Result{}, nil
+		},
+		lookPath: runner.LookPath,
+	}
+
+	_, err := m.Search(context.Background(), "git")
+	if err == nil {
+		t.Fatal("want error for output without a table header")
+	}
+	if got, want := err.Error(), "winget: table header not found"; got != want {
+		t.Fatalf("error = %q, want %q", got, want)
+	}
+}
+
+func TestParseTableRequiresCoreColumns(t *testing.T) {
+	data := []byte("Name      Version\n" +
+		"--------------------\n" +
+		"Git       2.55.0\n")
+	if _, err := parseTable(data, []string{"Name", "Id", "Version"}, []string{"Source"}); err == nil {
+		t.Fatal("want error when the required Id column is missing")
+	}
+}
+
 func TestParseTableTruncatedRow(t *testing.T) {
 	data := []byte("Name      Id        Version\r\n" +
 		"---------------------------\r\n" +
 		"VeryLong… Foo.Bar   1.0\r\n")
 
-	got, err := parseTable(data, []string{"Name", "Id", "Version"})
+	got, err := parseTable(data, []string{"Name", "Id", "Version"}, nil)
 	if err != nil {
 		t.Fatalf("parse: %v", err)
 	}
@@ -134,7 +178,7 @@ func TestParseTableTruncatedRow(t *testing.T) {
 }
 
 func TestParseTableSkipsFooter(t *testing.T) {
-	got, err := parseTable(readFixture(t, "testdata/upgrade.txt"), []string{"Name", "Id", "Version", "Available", "Source"})
+	got, err := parseTable(readFixture(t, "testdata/upgrade.txt"), []string{"Name", "Id", "Version"}, []string{"Available", "Source"})
 	if err != nil {
 		t.Fatalf("parse: %v", err)
 	}
@@ -155,13 +199,14 @@ func FuzzParseTable(f *testing.F) {
 	f.Add(readFixture(f, "testdata/upgrade.txt"))
 	f.Add([]byte("Name Id Version\r\n--- --- ---\r\nFoo Foo.Bar 1.0\r\n"))
 
-	columns := [][]string{
-		{"Name", "Id", "Version", "Source"},
-		{"Name", "Id", "Version", "Available", "Source"},
+	required := []string{"Name", "Id", "Version"}
+	optionals := [][]string{
+		{"Source"},
+		{"Available", "Source"},
 	}
 	f.Fuzz(func(t *testing.T, data []byte) {
-		for _, cols := range columns {
-			pkgs, err := parseTable(data, cols)
+		for _, cols := range optionals {
+			pkgs, err := parseTable(data, required, cols)
 			if err != nil {
 				continue
 			}

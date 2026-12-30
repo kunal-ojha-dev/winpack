@@ -1,0 +1,5 @@
+Name                                 Id             Version
+-----------------------------------------------------------
+My Git                               9NLVK2SL2SSP   Unknown
+Github Copilot                       XPDCK2L0R6V76J Unknown
+Git repositories for Command Palette 9PMGKXL95TVT   Unknown

@@ -14,19 +14,22 @@ import (
 )
 
 const (
-	listFixture = `Name      Id        Version  Available  Source
-----------------------------------------------------
-Git       Git.Git   2.55.0   2.56.1     winget
+	// msstore list output can omit Available and Source.
+	listFixture = `Name      Id        Version
+--------------------------------
+Git       Git.Git   2.55.0
 `
 
-	searchFixture = `Name      Id        Version   Source
------------------------------------------
-Git       Git.Git   2.55.0    winget
+	// msstore search output has only Name, Id, and Version.
+	searchFixture = `Name      Id        Version
+--------------------------------
+Git       Git.Git   2.55.0
 `
 
-	upgradeFixture = `Name      Id        Version  Available  Source
-----------------------------------------------------
-Git       Git.Git   2.55.0   2.56.1     winget
+	// msstore upgrade output can omit Source.
+	upgradeFixture = `Name      Id        Version  Available
+-------------------------------------------
+Git       Git.Git   2.55.0   2.56.1
 `
 )
 
@@ -169,5 +172,24 @@ func TestStoreName(t *testing.T) {
 	m := newManager(winget.Deps{})
 	if m.Name() != "store" {
 		t.Fatalf("Name() = %q, want store", m.Name())
+	}
+}
+
+func TestStoreTableErrorNamesStoreOnce(t *testing.T) {
+	deps := winget.Deps{
+		LookPath: func(string) (string, error) { return `C:\winget.exe`, nil },
+		Run: func(_ context.Context, _ runner.Spec, out io.Writer) (runner.Result, error) {
+			_, _ = io.WriteString(out, "not a table\r\n")
+			return runner.Result{}, nil
+		},
+	}
+	m := newManager(deps)
+
+	_, err := m.Search(context.Background(), "git")
+	if err == nil {
+		t.Fatal("want error for output without a table header")
+	}
+	if got, want := err.Error(), "store: table header not found"; got != want {
+		t.Fatalf("error = %q, want %q", got, want)
 	}
 }

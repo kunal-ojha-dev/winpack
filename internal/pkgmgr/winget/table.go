@@ -14,10 +14,14 @@ const source = "winget"
 
 var footerLine = regexp.MustCompile(`(?i)^\d+\s+upgrades?\s+available\.?$`)
 
-// parseTable extracts packages from one of winget's fixed-width tables. Only
-// the requested columns are read, so a search table can skip the Match column.
-func parseTable(data []byte, columns []string) ([]pkgmgr.Package, error) {
+// parseTable extracts packages from one of winget's fixed-width tables.
+// Required columns must appear in the header; optional columns that are
+// absent from the table yield empty fields. Only the requested columns are
+// read, so a search table can skip the Match column.
+func parseTable(data []byte, required, optional []string) ([]pkgmgr.Package, error) {
 	lines := strings.Split(string(data), "\n")
+
+	columns := append(append([]string(nil), required...), optional...)
 
 	headerAt := -1
 	var labels []string
@@ -29,13 +33,13 @@ func parseTable(data []byte, columns []string) ([]pkgmgr.Package, error) {
 		}
 
 		labels, starts = headerColumns(runner.Sanitize(raw))
-		if len(labels) > 0 && allPresent(labels, columns) {
+		if len(labels) > 0 && allPresent(labels, required) {
 			headerAt = i
 			break
 		}
 	}
 	if headerAt < 0 {
-		return nil, fmt.Errorf("winget: table header not found")
+		return nil, fmt.Errorf("table header not found")
 	}
 
 	indices := make([]int, len(columns))
@@ -146,7 +150,7 @@ func sliceColumns(line string, starts, indices []int) []string {
 	return fields
 }
 
-// allPresent reports whether every requested column is in labels.
+// allPresent reports whether every required column is in labels.
 func allPresent(labels, columns []string) bool {
 	for _, column := range columns {
 		if indexOf(labels, column) < 0 {
