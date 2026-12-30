@@ -78,17 +78,13 @@ func launcherScript(helperPath, startedPath, errorPath, declinedPath string) str
 
 // helperScript builds the elevated helper. It runs the runner script in a
 // child PowerShell process, watches cancelPath, and kills the child process
-// tree when the parent requests cancellation. donePath is written before the
-// helper exits so the parent knows it is safe to remove temporary files.
-func helperScript(runnerPath, donePath, cancelPath string) string {
+// tree when the parent requests cancellation.
+func helperScript(runnerPath, cancelPath string) string {
 	var b strings.Builder
 	b.WriteString("$ErrorActionPreference = 'Continue'\n")
 	b.WriteString("if (Test-Path -LiteralPath ")
 	b.WriteString(psQuote(cancelPath))
 	b.WriteString(") {\n")
-	b.WriteString("  Set-Content -LiteralPath ")
-	b.WriteString(psQuote(donePath))
-	b.WriteString(" -Value 'cancelled' -Encoding ASCII\n")
 	b.WriteString("  exit 0\n")
 	b.WriteString("}\n")
 	b.WriteString("$runner = Start-Process -FilePath 'powershell.exe' -ArgumentList ")
@@ -102,16 +98,10 @@ func helperScript(runnerPath, donePath, cancelPath string) string {
 	b.WriteString(") {\n")
 	b.WriteString("    & taskkill.exe /PID $runner.Id /T /F *> $null\n")
 	b.WriteString("    if (-not $runner.HasExited) { [void]$runner.WaitForExit(5000) }\n")
-	b.WriteString("    Set-Content -LiteralPath ")
-	b.WriteString(psQuote(donePath))
-	b.WriteString(" -Value 'cancelled' -Encoding ASCII\n")
 	b.WriteString("    exit 0\n")
 	b.WriteString("  }\n")
 	b.WriteString("  Start-Sleep -Milliseconds 100\n")
 	b.WriteString("}\n")
-	b.WriteString("Set-Content -LiteralPath ")
-	b.WriteString(psQuote(donePath))
-	b.WriteString(" -Value $runner.ExitCode -Encoding ASCII\n")
 	b.WriteString("exit $runner.ExitCode\n")
 	return b.String()
 }

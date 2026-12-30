@@ -96,7 +96,6 @@ func TestLauncherUsesRunAsAndRecordsFailures(t *testing.T) {
 func TestHelperScriptWatchesCancelAndKillsChildTree(t *testing.T) {
 	got := helperScript(
 		`C:\Temp\runner.ps1`,
-		`C:\Temp\done.txt`,
 		`C:\Temp\cancel.txt`,
 	)
 	for _, want := range []string{
@@ -104,13 +103,15 @@ func TestHelperScriptWatchesCancelAndKillsChildTree(t *testing.T) {
 		"Start-Process",
 		"-PassThru",
 		"taskkill.exe /PID $runner.Id /T /F",
-		`Set-Content -LiteralPath 'C:\Temp\done.txt'`,
-		"-Encoding ASCII",
 		`-File "C:\Temp\runner.ps1"`,
+		"exit $runner.ExitCode",
 	} {
 		if !strings.Contains(got, want) {
 			t.Fatalf("helper missing %q:\n%s", want, got)
 		}
+	}
+	if strings.Contains(got, "done.txt") {
+		t.Fatalf("helper should not write an unread completion marker:\n%s", got)
 	}
 }
 

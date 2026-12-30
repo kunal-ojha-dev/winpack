@@ -13,8 +13,6 @@ import (
 type Spec struct {
 	Name string
 	Args []string
-	Dir  string
-	Env  []string
 }
 
 // Result reports how a command finished.
@@ -40,10 +38,6 @@ func Run(ctx context.Context, spec Spec, out io.Writer) (Result, error) {
 		return nil
 	}
 	cmd.WaitDelay = 2 * time.Second
-	cmd.Dir = spec.Dir
-	if len(spec.Env) > 0 {
-		cmd.Env = append(cmd.Environ(), spec.Env...)
-	}
 	cmd.Stdout = out
 	cmd.Stderr = out
 

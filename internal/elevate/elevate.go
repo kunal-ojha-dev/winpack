@@ -38,7 +38,6 @@ const (
 	errorFile    = "launcher-error.txt"
 	declinedFile = "uac-declined.txt"
 	cancelFile   = "cancel.txt"
-	doneFile     = "done.txt"
 )
 
 // Request describes one command to run elevated.
@@ -127,12 +126,11 @@ func run(ctx context.Context, req Request, onLine func(string), cfg runConfig) (
 	errorPath := filepath.Join(dir, errorFile)
 	declinedPath := filepath.Join(dir, declinedFile)
 	cancelPath := filepath.Join(dir, cancelFile)
-	donePath := filepath.Join(dir, doneFile)
 
 	if err := os.WriteFile(runnerPath, []byte(req.Script()), 0o600); err != nil {
 		return -1, fmt.Errorf("elevate: write runner script: %w", err)
 	}
-	if err := os.WriteFile(helperPath, []byte(helperScript(runnerPath, donePath, cancelPath)), 0o600); err != nil {
+	if err := os.WriteFile(helperPath, []byte(helperScript(runnerPath, cancelPath)), 0o600); err != nil {
 		return -1, fmt.Errorf("elevate: write helper script: %w", err)
 	}
 	if err := os.WriteFile(launcherPath, []byte(launcherScript(helperPath, startedPath, errorPath, declinedPath)), 0o600); err != nil {
