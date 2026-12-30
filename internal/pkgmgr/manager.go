@@ -7,9 +7,8 @@ import (
 
 // Info describes a detected package manager installation.
 type Info struct {
-	Version    string
-	Path       string
-	NeedsAdmin bool // writes require administrator rights
+	Version string
+	Path    string
 }
 
 // Manager is the contract every package manager integration implements.

@@ -127,14 +127,6 @@ func installedAll(ctx context.Context, managers []Manager, timeout time.Duration
 	})
 }
 
-// SearchAll queries every manager in parallel for query and returns the merged
-// results sorted by Source then Name, with partial results on failure.
-func SearchAll(ctx context.Context, managers []Manager, query string) ([]Package, []error) {
-	return loadAll(ctx, managers, managerTimeout, func(ctx context.Context, m Manager) ([]Package, error) {
-		return m.Search(ctx, query)
-	})
-}
-
 // UpdatesAll queries every manager in parallel for outdated packages and
 // returns the merged results sorted by Source then Name, with partial results
 // on failure.

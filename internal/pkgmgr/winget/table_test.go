@@ -330,7 +330,4 @@ func TestDetectStripsLeadingV(t *testing.T) {
 	if info.Version != "1.29.380" {
 		t.Fatalf("want version 1.29.380, got %q", info.Version)
 	}
-	if info.NeedsAdmin {
-		t.Fatal("winget does not require elevation for a per-user install")
-	}
 }

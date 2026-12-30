@@ -186,7 +186,7 @@ func TestSearchBlankQuerySkipsCLI(t *testing.T) {
 	}
 }
 
-func TestDetectReportsVersionAndNeedsAdmin(t *testing.T) {
+func TestDetectReportsVersion(t *testing.T) {
 	m := &manager{
 		run: func(_ context.Context, _ runner.Spec, out io.Writer) (runner.Result, error) {
 			_, _ = out.Write([]byte("2.4.1\n"))
@@ -201,8 +201,5 @@ func TestDetectReportsVersionAndNeedsAdmin(t *testing.T) {
 	}
 	if info.Version != "2.4.1" {
 		t.Fatalf("want version 2.4.1, got %q", info.Version)
-	}
-	if !info.NeedsAdmin {
-		t.Fatal("chocolatey writes need administrator rights")
 	}
 }

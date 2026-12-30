@@ -50,9 +50,8 @@ func (m *manager) Detect(ctx context.Context) (pkgmgr.Info, error) {
 	}
 
 	return pkgmgr.Info{
-		Version:    strings.TrimSpace(out.String()),
-		Path:       path,
-		NeedsAdmin: true,
+		Version: strings.TrimSpace(out.String()),
+		Path:    path,
 	}, nil
 }
 

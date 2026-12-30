@@ -466,7 +466,4 @@ func TestDetectReportsVersionAndNoAdmin(t *testing.T) {
 	if info.Version != "0.6.0" {
 		t.Fatalf("want version 0.6.0, got %q", info.Version)
 	}
-	if info.NeedsAdmin {
-		t.Fatal("scoop must never require administrator rights")
-	}
 }
