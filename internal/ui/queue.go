@@ -50,7 +50,7 @@ func (m *Model) startNext() tea.Cmd {
 	ctx, cancel := context.WithCancel(m.workContext())
 	m.cancel = cancel
 	m.running = true
-	m.elevatedActive = op.UseElevation || op.NeedsAdmin
+	m.elevatedActive = op.NeedsAdmin
 	m.status = op.Command()
 
 	return m.trackCmd(opCmd(ctx, m.program, op))
@@ -59,11 +59,7 @@ func (m *Model) startNext() tea.Cmd {
 // opCmd runs one operation and streams its output as LineMsg values.
 func opCmd(ctx context.Context, program *tea.Program, op pkgmgr.Op) tea.Cmd {
 	return func() tea.Msg {
-		source := ""
-		if op.Manager != nil {
-			source = op.Manager.Name()
-		}
-		writer := &lineWriter{source: source}
+		writer := &lineWriter{}
 		if program != nil {
 			writer.send = program.Send
 		}
@@ -351,12 +347,11 @@ func (m Model) opFor(kind pkgmgr.OpKind) (pkgmgr.Op, bool) {
 	}
 
 	return pkgmgr.Op{
-		Kind:         kind,
-		Manager:      manager,
-		Package:      pkg,
-		Args:         args,
-		NeedsAdmin:   needsAdmin,
-		UseElevation: needsAdmin,
+		Kind:       kind,
+		Manager:    manager,
+		Package:    pkg,
+		Args:       args,
+		NeedsAdmin: needsAdmin,
 	}, true
 }
 

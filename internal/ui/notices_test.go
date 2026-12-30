@@ -23,10 +23,10 @@ func readyModel(t *testing.T) Model {
 func TestLoadErrorsAreScopedToTheirTab(t *testing.T) {
 	m := readyModel(t)
 
-	m = apply(t, m, SearchResultsMsg{
-		Query:    "git",
-		Packages: []pkgmgr.Package{},
-		Errs:     []error{errors.New("searchboom")},
+	m = apply(t, m, SearchManagerMsg{
+		Manager: "winget",
+		Query:   "git",
+		Err:     errors.New("searchboom"),
 	})
 
 	if strings.Contains(m.View().Content, "searchboom") {
@@ -63,7 +63,7 @@ func TestStartingLoadClearsThatTabsOldErrors(t *testing.T) {
 
 func TestOperationErrorIsTransient(t *testing.T) {
 	m := readyModel(t)
-	m = apply(t, m, DoneMsg{Source: "winget", Err: errors.New("opboom")})
+	m = apply(t, m, OpDoneMsg{Op: pkgmgr.Op{Kind: pkgmgr.OpInstall}, Err: errors.New("opboom")})
 
 	if !strings.Contains(m.View().Content, "opboom") {
 		t.Fatalf("operation error missing from view:\n%s", m.View().Content)

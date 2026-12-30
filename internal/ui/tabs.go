@@ -41,16 +41,7 @@ type InstalledMsg struct {
 	gen      int
 }
 
-// SearchResultsMsg carries the merged result of every manager's Search call.
-// Progressive searches use SearchManagerMsg instead.
-type SearchResultsMsg struct {
-	Query    string
-	Packages []pkgmgr.Package
-	Errs     []error
-	gen      int
-}
-
-// SearchManagerMsg reports one manager's contribution to a progressive search.
+// SearchManagerMsg reports one manager's contribution to a streaming search.
 type SearchManagerMsg struct {
 	Manager  string
 	Query    string
@@ -169,7 +160,7 @@ func bulkUpgradeCmd(ctx context.Context, program *tea.Program, managers []pkgmgr
 				continue
 			}
 
-			writer := &lineWriter{source: manager.Name()}
+			writer := &lineWriter{}
 			if program != nil {
 				writer.send = program.Send
 			}

@@ -10,9 +10,8 @@ import (
 
 // lineWriter splits writes into complete lines and forwards sanitized text.
 type lineWriter struct {
-	send   func(tea.Msg)
-	source string
-	buf    []byte
+	send func(tea.Msg)
+	buf  []byte
 }
 
 // Write implements io.Writer.
@@ -43,5 +42,5 @@ func (w *lineWriter) emit(line string) {
 	if line == "" || w.send == nil {
 		return
 	}
-	w.send(LineMsg{Source: w.source, Text: line})
+	w.send(LineMsg{Text: line})
 }

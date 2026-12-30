@@ -24,7 +24,7 @@ func (m Model) confirmView(width int) string {
 	b.WriteString("\n")
 	b.WriteString(renderWrapped(codeBlockStyle(), op.Command(), codeWidth))
 	b.WriteString("\n")
-	if op.UseElevation {
+	if op.NeedsAdmin {
 		b.WriteString("\n")
 		b.WriteString(renderWrapped(warningStyle(), "This will prompt for administrator rights (UAC).", contentWidth))
 		b.WriteString("\n")

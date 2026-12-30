@@ -41,12 +41,11 @@ type ArgBuilder interface {
 
 // Op is one queued package operation.
 type Op struct {
-	Kind         OpKind
-	Manager      Manager
-	Package      Package
-	Args         []string
-	NeedsAdmin   bool
-	UseElevation bool // accepting will launch the elevated helper and show a UAC prompt
+	Kind       OpKind
+	Manager    Manager
+	Package    Package
+	Args       []string
+	NeedsAdmin bool // accepting will request administrator rights through UAC
 }
 
 // Command renders the operation for display only. It is never executed; the

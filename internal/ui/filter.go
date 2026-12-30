@@ -51,8 +51,8 @@ func newFilter() textinput.Model {
 	return input
 }
 
-// fuzzyMatch reports whether pattern is a case-insensitive subsequence of s.
-func fuzzyMatch(pattern, s string) bool {
+// subsequenceMatch reports whether pattern is a case-insensitive subsequence of s.
+func subsequenceMatch(pattern, s string) bool {
 	if pattern == "" {
 		return true
 	}
@@ -88,9 +88,9 @@ func (m Model) displayedPackages() []pkgmgr.Package {
 	out := make([]pkgmgr.Package, 0, len(pkgs))
 	for _, pkg := range pkgs {
 		if pattern != "" &&
-			!fuzzyMatch(pattern, pkg.Name) &&
-			!fuzzyMatch(pattern, pkg.ID) &&
-			!fuzzyMatch(pattern, pkg.Source) {
+			!subsequenceMatch(pattern, pkg.Name) &&
+			!subsequenceMatch(pattern, pkg.ID) &&
+			!subsequenceMatch(pattern, pkg.Source) {
 			continue
 		}
 		out = append(out, pkg)

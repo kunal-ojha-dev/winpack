@@ -1,7 +1,6 @@
 package ui
 
 import (
-	"errors"
 	"strings"
 	"testing"
 
@@ -21,18 +20,10 @@ func apply(t *testing.T, m Model, msg tea.Msg) Model {
 
 func TestLineMsgAppendsToLog(t *testing.T) {
 	m := apply(t, New(), tea.WindowSizeMsg{Width: 80, Height: 24})
-	m = apply(t, m, LineMsg{Source: "winget", Text: "v1.9.0"})
+	m = apply(t, m, LineMsg{Text: "v1.9.0"})
 
 	if !strings.Contains(m.View().Content, "v1.9.0") {
 		t.Fatalf("log pane does not show the line:\n%s", m.View().Content)
-	}
-}
-
-func TestDoneMsgWithErrorShowsBanner(t *testing.T) {
-	m := apply(t, New(), DoneMsg{Source: "winget", Err: errors.New("boom")})
-
-	if !strings.Contains(m.View().Content, "boom") {
-		t.Fatalf("error banner missing from view:\n%s", m.View().Content)
 	}
 }
 

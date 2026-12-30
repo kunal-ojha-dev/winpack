@@ -22,14 +22,7 @@ import (
 
 // LineMsg is one line of command output.
 type LineMsg struct {
-	Source string
-	Text   string
-}
-
-// DoneMsg reports that a command finished.
-type DoneMsg struct {
-	Source string
-	Err    error
+	Text string
 }
 
 // Model is the root Bubble Tea model.
@@ -164,10 +157,6 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.appendLine(msg.Text)
 		return m, nil
 
-	case DoneMsg:
-		m.finish(msg)
-		return m, nil
-
 	case ManagersMsg:
 		return m.applyManagers(msg)
 
@@ -177,10 +166,6 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 	case SearchManagerMsg:
 		m.applySearchManager(msg)
-		return m, nil
-
-	case SearchResultsMsg:
-		m.applySearch(msg)
 		return m, nil
 
 	case UpdatesMsg:
@@ -771,24 +756,6 @@ func (m *Model) applyInstalled(msg InstalledMsg) {
 	}
 }
 
-func (m *Model) applySearch(msg SearchResultsMsg) {
-	if m.exiting || m.screenBlank || m.isStaleLoad(msg.gen) {
-		return
-	}
-	m.searching = nil
-	m.searchErrs = nil
-	m.finishLoad(TabSearch, msg.Errs, "some managers failed")
-	m.searched = true
-	m.lastQuery = msg.Query
-	if msg.Packages != nil {
-		m.results = mergeRows(m.results, msg.Packages, msg.Errs)
-	}
-	m.refreshTable()
-	if len(msg.Errs) == 0 {
-		m.status = fmt.Sprintf("%d results for %q", len(m.results), msg.Query)
-	}
-}
-
 // applySearchManager merges one manager's search result as soon as it arrives
 // and finishes the load only after every manager has reported.
 func (m *Model) applySearchManager(msg SearchManagerMsg) {
@@ -911,20 +878,4 @@ func (m *Model) resize(width, height int) {
 	m.table.SetWidth(tableWidth)
 	m.table.SetHeight(max(tableContent.Height, 1))
 	m.table.SetColumns(tableColumns(tableWidth))
-}
-
-func (m *Model) finish(msg DoneMsg) {
-	m.running = false
-	m.cancel = nil
-	m.err = nil
-
-	switch {
-	case msg.Err == nil:
-		m.status = "done: " + msg.Source
-	case errors.Is(msg.Err, context.Canceled):
-		m.status = "cancelled: " + msg.Source
-	default:
-		m.err = msg.Err
-		m.status = msg.Source + " failed"
-	}
 }

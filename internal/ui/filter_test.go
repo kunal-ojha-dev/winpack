@@ -8,7 +8,7 @@ import (
 	"winpack/internal/pkgmgr"
 )
 
-func TestFuzzyMatchSubsequence(t *testing.T) {
+func TestSubsequenceMatch(t *testing.T) {
 	cases := []struct {
 		pattern string
 		s       string
@@ -23,8 +23,8 @@ func TestFuzzyMatchSubsequence(t *testing.T) {
 	}
 
 	for _, tc := range cases {
-		if got := fuzzyMatch(tc.pattern, tc.s); got != tc.want {
-			t.Errorf("fuzzyMatch(%q, %q) = %v, want %v", tc.pattern, tc.s, got, tc.want)
+		if got := subsequenceMatch(tc.pattern, tc.s); got != tc.want {
+			t.Errorf("subsequenceMatch(%q, %q) = %v, want %v", tc.pattern, tc.s, got, tc.want)
 		}
 	}
 }

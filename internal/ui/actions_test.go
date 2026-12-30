@@ -93,8 +93,9 @@ func TestOpKeysRequireSelection(t *testing.T) {
 func TestUninstallRejectsUninstalledSearchResult(t *testing.T) {
 	m := New()
 	m.managers = []pkgmgr.Manager{winget.New()}
-	m = apply(t, m, SearchResultsMsg{
-		Query: "git",
+	m = apply(t, m, SearchManagerMsg{
+		Manager: "winget",
+		Query:   "git",
 		Packages: []pkgmgr.Package{{
 			Name: "Git", ID: "Git.Git", Source: "winget",
 		}},
@@ -132,8 +133,9 @@ func TestSearchEnterMovesFocusToResultsAndInstallWorks(t *testing.T) {
 		t.Fatal("the table should receive focus after a search starts")
 	}
 
-	m = apply(t, m, SearchResultsMsg{
-		Query: "7zip",
+	m = apply(t, m, SearchManagerMsg{
+		Manager: "winget",
+		Query:   "7zip",
 		Packages: []pkgmgr.Package{{
 			Name: "7-Zip", ID: "7zip.7zip", Version: "26.06", Source: "winget",
 		}},

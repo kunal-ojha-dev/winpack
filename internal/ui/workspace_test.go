@@ -112,8 +112,9 @@ func TestDetailsPaneShowsSelectionStatusAndValidActions(t *testing.T) {
 	}
 
 	m.tab = TabSearch
-	m = apply(t, m, SearchResultsMsg{
-		Query: "vlc",
+	m = apply(t, m, SearchManagerMsg{
+		Manager: "winget",
+		Query:   "vlc",
 		Packages: []pkgmgr.Package{{
 			Name: "VLC", ID: "VideoLAN.VLC", Version: "3.0.21", Source: "winget",
 		}},
@@ -146,7 +147,7 @@ func TestActivityPaneShowsOutputAndEmptyState(t *testing.T) {
 		}
 	}
 
-	m = apply(t, m, LineMsg{Source: "winget", Text: "v1.9.0"})
+	m = apply(t, m, LineMsg{Text: "v1.9.0"})
 	view := stripANSI(m.View().Content)
 	for _, want := range []string{"Activity", "v1.9.0"} {
 		if !strings.Contains(view, want) {
@@ -275,12 +276,11 @@ func TestModalsAreCenteredAndStyled(t *testing.T) {
 	t.Run("confirm", func(t *testing.T) {
 		m := workspaceReadyModel(t, 100, 30)
 		op := pkgmgr.Op{
-			Kind:         pkgmgr.OpInstall,
-			Manager:      m.managers[0],
-			Package:      pkgmgr.Package{ID: "Git.Git", Name: "Git", Source: "winget"},
-			Args:         []string{"install", "--id", "Git.Git", "-e", "--source", "winget", "--accept-package-agreements", "--accept-source-agreements", "--disable-interactivity"},
-			NeedsAdmin:   true,
-			UseElevation: true,
+			Kind:       pkgmgr.OpInstall,
+			Manager:    m.managers[0],
+			Package:    pkgmgr.Package{ID: "Git.Git", Name: "Git", Source: "winget"},
+			Args:       []string{"install", "--id", "Git.Git", "-e", "--source", "winget", "--accept-package-agreements", "--accept-source-agreements", "--disable-interactivity"},
+			NeedsAdmin: true,
 		}
 		m = apply(t, m, ConfirmMsg{Op: op})
 
@@ -528,7 +528,7 @@ func TestWorkspaceLinesExactSizeAcrossBreakpoints(t *testing.T) {
 			itoa(size.w), "x", itoa(size.h),
 		}, ""), func(t *testing.T) {
 			m := workspaceReadyModel(t, size.w, size.h)
-			m = apply(t, m, LineMsg{Source: "winget", Text: "v1.9.0"})
+			m = apply(t, m, LineMsg{Text: "v1.9.0"})
 			lines := strings.Split(m.View().Content, "\n")
 			if len(lines) != size.h {
 				t.Fatalf("view has %d lines, want %d", len(lines), size.h)
@@ -560,7 +560,7 @@ func itoa(n int) string {
 func TestEmptySearchAndUpdatesDoNotShowErrors(t *testing.T) {
 	m := workspaceReadyModel(t, 100, 30)
 	m.tab = TabSearch
-	m = apply(t, m, SearchResultsMsg{Query: "definitely-nonexistent", Packages: []pkgmgr.Package{}})
+	m = apply(t, m, SearchManagerMsg{Manager: "winget", Query: "definitely-nonexistent", Packages: []pkgmgr.Package{}})
 
 	if len(m.activeErrors()) != 0 {
 		t.Fatalf("empty search recorded errors: %v", m.activeErrors())

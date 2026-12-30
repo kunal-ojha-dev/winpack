@@ -32,7 +32,7 @@ func TestNewLoggerWritesSessionLog(t *testing.T) {
 
 	m := New()
 	m.SetLogger(f)
-	m = apply(t, m, LineMsg{Source: "winget", Text: "installing Git.Git"})
+	m = apply(t, m, LineMsg{Text: "installing Git.Git"})
 
 	if err := f.Close(); err != nil {
 		t.Fatalf("close log: %v", err)

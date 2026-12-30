@@ -81,23 +81,6 @@ func TestFailedRefreshKeepsPreviousRows(t *testing.T) {
 		}
 	})
 
-	t.Run("search", func(t *testing.T) {
-		m := apply(t, New(), tea.WindowSizeMsg{Width: 100, Height: 30})
-		m = apply(t, m, SearchResultsMsg{Query: "git", Packages: []pkgmgr.Package{{
-			Name: "Git", ID: "Git.Git", Version: "2.55.0", Source: "winget",
-		}}})
-
-		m = apply(t, m, SearchResultsMsg{
-			Query:    "git",
-			Packages: []pkgmgr.Package{},
-			Errs:     []error{errBoom},
-		})
-
-		if len(m.results) != 1 || m.results[0].Name != "Git" {
-			t.Fatalf("failed search refresh dropped previous results: %+v", m.results)
-		}
-	})
-
 	t.Run("updates", func(t *testing.T) {
 		m := apply(t, New(), tea.WindowSizeMsg{Width: 100, Height: 30})
 		m = apply(t, m, UpdatesMsg{Packages: []pkgmgr.Package{{
@@ -225,7 +208,7 @@ func TestSearchFocusedEscExitsEditing(t *testing.T) {
 func TestOpDoneOnSearchTabRerunsLastQuery(t *testing.T) {
 	m := New()
 	m.managers = []pkgmgr.Manager{taggedManager{name: "winget"}}
-	m = apply(t, m, SearchResultsMsg{Query: "git", Packages: []pkgmgr.Package{{
+	m = apply(t, m, SearchManagerMsg{Manager: "winget", Query: "git", Packages: []pkgmgr.Package{{
 		Name: "Git", ID: "Git.Git", Source: "winget",
 	}}})
 	m.tab = TabSearch
@@ -276,11 +259,11 @@ func TestViewFitsTerminalHeightAcrossStates(t *testing.T) {
 		{"confirm", func() Model {
 			m := baseReady()
 			return apply(t, m, ConfirmMsg{Op: pkgmgr.Op{
-				Kind:         pkgmgr.OpInstall,
-				Manager:      m.managers[0],
-				Package:      pkgmgr.Package{ID: "Git.Git", Source: "winget"},
-				Args:         []string{"install", "--id", "Git.Git", "-e"},
-				UseElevation: true,
+				Kind:       pkgmgr.OpInstall,
+				Manager:    m.managers[0],
+				Package:    pkgmgr.Package{ID: "Git.Git", Source: "winget"},
+				Args:       []string{"install", "--id", "Git.Git", "-e"},
+				NeedsAdmin: true,
 			}})
 		}},
 		{"summary", func() Model {

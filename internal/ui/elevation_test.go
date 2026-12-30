@@ -60,7 +60,6 @@ func TestAdminOpStartsWithoutPlaceholderGate(t *testing.T) {
 	b := newBlockingManager("choco")
 	op := opFor(b, pkgmgr.OpInstall, "git")
 	op.NeedsAdmin = true
-	op.UseElevation = true
 
 	m := apply(t, New(), ConfirmMsg{Op: op})
 	if view := m.View().Content; !strings.Contains(view, "administrator rights") {
@@ -98,8 +97,8 @@ func TestOpForMarksElevation(t *testing.T) {
 	if !ok {
 		t.Fatal("opFor did not build an admin operation")
 	}
-	if !op.NeedsAdmin || !op.UseElevation {
-		t.Fatalf("want NeedsAdmin and UseElevation, got %+v", op)
+	if !op.NeedsAdmin {
+		t.Fatalf("want NeedsAdmin, got %+v", op)
 	}
 }
 
@@ -109,12 +108,11 @@ func TestCancelledElevationSurfacesStatus(t *testing.T) {
 		err:  fmt.Errorf("choco install: %w", elevate.ErrElevationCancelled),
 	}
 	op := pkgmgr.Op{
-		Kind:         pkgmgr.OpInstall,
-		Manager:      mgr,
-		Package:      pkgmgr.Package{ID: "git", Name: "Git", Source: "choco"},
-		Args:         []string{"install", "git", "-y", "--no-progress"},
-		NeedsAdmin:   true,
-		UseElevation: true,
+		Kind:       pkgmgr.OpInstall,
+		Manager:    mgr,
+		Package:    pkgmgr.Package{ID: "git", Name: "Git", Source: "choco"},
+		Args:       []string{"install", "git", "-y", "--no-progress"},
+		NeedsAdmin: true,
 	}
 
 	m := apply(t, New(), ConfirmMsg{Op: op})

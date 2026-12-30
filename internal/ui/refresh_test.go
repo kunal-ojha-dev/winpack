@@ -143,7 +143,7 @@ func TestPartialFailureKeepsRowsForFailedManager(t *testing.T) {
 	})
 }
 
-func TestPartialFailureKeepsSearchAndUpdateRowsForFailedManager(t *testing.T) {
+func TestPartialFailureKeepsUpdateRowsAndStreamsSuccessfulSearchRows(t *testing.T) {
 	oldWinget := pkgmgr.Package{
 		Name: "Git", ID: "Git.Git", Version: "2.55.0", Source: "winget", Installed: true, Outdated: true,
 	}
@@ -156,21 +156,40 @@ func TestPartialFailureKeepsSearchAndUpdateRowsForFailedManager(t *testing.T) {
 	scoopErr := &pkgmgr.ManagerError{Manager: "scoop", Err: errors.New("boom")}
 
 	t.Run("search", func(t *testing.T) {
-		m := apply(t, New(), SearchResultsMsg{Query: "git", Packages: []pkgmgr.Package{oldWinget, oldScoop}})
-		m = apply(t, m, SearchResultsMsg{
+		m := New()
+		m.managers = []pkgmgr.Manager{
+			taggedManager{name: "winget"},
+			taggedManager{name: "scoop"},
+		}
+		m.tab = TabSearch
+		m.results = []pkgmgr.Package{oldWinget, oldScoop}
+		_ = m.startSearch("git")
+		gen := m.loadGen
+
+		m = apply(t, m, SearchManagerMsg{
+			Manager:  "winget",
 			Query:    "git",
 			Packages: []pkgmgr.Package{freshWinget},
-			Errs:     []error{scoopErr},
+			gen:      gen,
+		})
+		m = apply(t, m, SearchManagerMsg{
+			Manager: "scoop",
+			Query:   "git",
+			Err:     scoopErr,
+			gen:     gen,
 		})
 
-		if len(m.results) != 2 {
-			t.Fatalf("want fresh winget result and old scoop result, got %+v", m.results)
+		if len(m.results) != 1 {
+			t.Fatalf("want only the fresh winget result, got %+v", m.results)
 		}
 		if git, ok := findPackage(m.results, "winget", "Git.Git"); !ok || git.Version != "2.56.1" {
 			t.Fatalf("fresh winget row not applied: %+v", m.results)
 		}
-		if arke, ok := findPackage(m.results, "scoop", "arke"); !ok || arke.Version != "1.0.0" {
-			t.Fatalf("old scoop row should survive: %+v", m.results)
+		if _, ok := findPackage(m.results, "scoop", "arke"); ok {
+			t.Fatalf("new search kept an old row for a failed manager: %+v", m.results)
+		}
+		if len(m.activeErrors()) != 1 || !strings.Contains(m.activeErrors()[0].Error(), "scoop") {
+			t.Fatalf("scoop failure was not recorded: %v", m.activeErrors())
 		}
 	})
 
