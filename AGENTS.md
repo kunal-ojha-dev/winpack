@@ -8,7 +8,7 @@ Instructions for any agent (human-directed or autonomous) working in this reposi
 
 Stack: Go 1.27, Bubble Tea v2 (`charm.land/bubbletea/v2`), Bubbles v2, Lip Gloss v2. Standard library otherwise.
 
-`plan.md` is the source of truth for scope, architecture, and task order. If code and plan disagree, stop and raise it rather than silently picking one.
+`docs/architecture.md` is the tracked source of truth for scope, architecture, and interfaces. If a local `plan.md` exists, it is a gitignored maintainer task list; never commit it. Work reports under `work-reports/` are also local-only and gitignored.
 
 ## Non-negotiables
 
@@ -35,7 +35,7 @@ go run ./cmd/winpack            # run the TUI
 go build -o winpack.exe ./cmd/winpack
 ```
 
-Definition of done for any change: all four gates green, new behaviour covered by a test, and the relevant task in `plan.md` checked off.
+Definition of done for any change: all four gates green, new behaviour covered by a test, tracked docs updated, and the relevant task in the local `plan.md` checked off if that file exists. Never stage `plan.md` or `work-reports/`.
 
 ## Architecture
 
@@ -111,7 +111,7 @@ Do not use snapshot/golden tests for the whole screen; assert on the specific ro
 
 ## Work reports
 
-Every working day gets a report at `work-reports/YYYY-MM-DD.md` (UTC date). Keep it factual and short:
+Work reports are local-only and gitignored; never stage them. If you keep them, every working day gets a report at `work-reports/YYYY-MM-DD.md` (UTC date). Keep it factual and short:
 
 ```markdown
 # Work report — YYYY-MM-DD
@@ -160,7 +160,7 @@ Rules that follow from the skills:
 
 ## Working with the plan
 
-- Tasks are ordered; later tasks assume earlier interfaces.
-- Check off steps in `plan.md` as they land (`- [x]`).
-- If a task turns out wrong, update `plan.md` in the same commit as the code change, and note why in the work report.
+- If a local, gitignored `plan.md` exists, its tasks are ordered; later tasks assume earlier interfaces.
+- Check off steps in the local `plan.md` as they land (`- [x]`), but never commit or stage it.
+- If a task turns out wrong, update the local `plan.md` and work report to note why; keep tracked architecture docs in sync in the same commit as the code change.
 - Do not skip Phase 0 hygiene or Phase 7 conformance; they are what keep the project extensible.

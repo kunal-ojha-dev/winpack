@@ -2,3 +2,5 @@ winpack.exe
 dist/
 *.log
 coverage.out
+plan.md
+work-reports/
