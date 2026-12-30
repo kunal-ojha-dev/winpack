@@ -7,6 +7,7 @@ param(
 )
 
 Set-StrictMode -Version Latest
+$ErrorActionPreference = 'Stop'
 
 $script:WinpackRepo = 'kunal-ojha-dev/winpack'
 
@@ -30,6 +31,24 @@ function Normalize-WinpackVersion {
         Tag = 'v' + $bare
         Version = $bare
     }
+}
+
+function Convert-WinpackLatestTag {
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory = $true)]
+        [AllowEmptyString()]
+        [string] $Tag
+    )
+
+    if ([string]::IsNullOrWhiteSpace($Tag)) {
+        throw 'release tag is required'
+    }
+    $trimmed = $Tag.Trim()
+    if (-not $trimmed.StartsWith('v', [System.StringComparison]::Ordinal)) {
+        throw "release tag '$Tag' must start with 'v'"
+    }
+    return Normalize-WinpackVersion -Version $trimmed
 }
 
 function Convert-WinpackArchitecture {
@@ -193,6 +212,59 @@ function Remove-WinpackPathEntry {
     return ($kept.ToArray() -join ';')
 }
 
+function Set-WinpackPathRegistryValue {
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory = $true)]
+        [Microsoft.Win32.RegistryKey] $Key,
+        [AllowNull()]
+        [AllowEmptyString()]
+        [string] $PathValue
+    )
+
+    $kind = [Microsoft.Win32.RegistryValueKind]::ExpandString
+    try {
+        $existingKind = $Key.GetValueKind('Path')
+        if ($existingKind -eq [Microsoft.Win32.RegistryValueKind]::ExpandString -or $existingKind -eq [Microsoft.Win32.RegistryValueKind]::String) {
+            $kind = $existingKind
+        }
+    } catch [System.IO.IOException] {
+        # The Path value does not exist yet; default to ExpandString.
+    }
+    $Key.SetValue('Path', [string] $PathValue, $kind)
+}
+
+function Send-WinpackEnvironmentChanged {
+    if (-not ('Winpack.NativeMethods' -as [type])) {
+        Add-Type -Namespace Winpack -Name NativeMethods -MemberDefinition @'
+[DllImport("user32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
+public static extern System.IntPtr SendMessageTimeout(System.IntPtr hWnd, uint Msg, System.UIntPtr wParam, string lParam, uint fuFlags, uint uTimeout, out System.UIntPtr lpdwResult);
+'@
+    }
+    $result = [UIntPtr]::Zero
+    $null = [Winpack.NativeMethods]::SendMessageTimeout([IntPtr] 0xffff, 0x001A, [UIntPtr]::Zero, 'Environment', 0x0002, 1000, [ref] $result)
+}
+
+function Set-WinpackUserPath {
+    [CmdletBinding()]
+    param(
+        [AllowNull()]
+        [AllowEmptyString()]
+        [string] $PathValue
+    )
+
+    $key = [Microsoft.Win32.Registry]::CurrentUser.OpenSubKey('Environment', $true)
+    if ($null -eq $key) {
+        throw 'cannot open the user environment registry key'
+    }
+    try {
+        Set-WinpackPathRegistryValue -Key $key -PathValue $PathValue
+    } finally {
+        $key.Dispose()
+    }
+    Send-WinpackEnvironmentChanged
+}
+
 function Expand-WinpackArchive {
     [CmdletBinding()]
     param(
@@ -276,7 +348,7 @@ function Get-WinpackLatestVersion {
     if ($null -eq $release -or [string]::IsNullOrWhiteSpace([string] $release.tag_name)) {
         throw 'latest release response did not include a tag_name'
     }
-    return Normalize-WinpackVersion -Version ([string] $release.tag_name)
+    return Convert-WinpackLatestTag -Tag ([string] $release.tag_name)
 }
 
 function Save-WinpackFile {
@@ -293,6 +365,42 @@ function Save-WinpackFile {
     }
 }
 
+function Copy-WinpackInstallFiles {
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory = $true)]
+        [string] $ExtractDir,
+        [Parameter(Mandatory = $true)]
+        [string] $InstallDir
+    )
+
+    if (-not (Test-Path -LiteralPath $InstallDir -PathType Container)) {
+        $null = New-Item -ItemType Directory -Path $InstallDir -Force -ErrorAction Stop
+    }
+    $sourceExe = Join-Path $ExtractDir 'winpack.exe'
+    $targetExe = Join-Path $InstallDir 'winpack.exe'
+    $tempExe = Join-Path $InstallDir ('winpack.exe.tmp-' + [guid]::NewGuid().ToString('N'))
+    try {
+        Copy-Item -LiteralPath $sourceExe -Destination $tempExe -Force -ErrorAction Stop
+        Move-Item -LiteralPath $tempExe -Destination $targetExe -Force -ErrorAction Stop
+    } catch {
+        if (Test-Path -LiteralPath $tempExe) {
+            Remove-Item -LiteralPath $tempExe -Force -ErrorAction SilentlyContinue
+        }
+        $running = @(Get-Process -Name winpack -ErrorAction SilentlyContinue)
+        if ($running.Count -gt 0) {
+            throw 'winpack.exe is in use; close winpack and run the installer again'
+        }
+        throw "failed to install winpack.exe into '$InstallDir': $($_.Exception.Message)"
+    }
+    foreach ($file in @('LICENSE', 'README.md')) {
+        $source = Join-Path $ExtractDir $file
+        if (Test-Path -LiteralPath $source -PathType Leaf) {
+            Copy-Item -LiteralPath $source -Destination (Join-Path $InstallDir $file) -Force -ErrorAction Stop
+        }
+    }
+}
+
 function Invoke-WinpackInstall {
     param(
         [string] $Tag,
@@ -301,6 +409,7 @@ function Invoke-WinpackInstall {
         [bool] $NoPath
     )
 
+    $safeInstallDir = Assert-WinpackInstallTarget -InstallDir $InstallDir
     $arch = Get-WinpackArchitecture
     $archiveName = Get-WinpackArchiveName -Version $BareVersion -Architecture $arch
     $baseUrl = "https://github.com/$script:WinpackRepo/releases/download/$Tag"
@@ -321,40 +430,25 @@ function Invoke-WinpackInstall {
         $extractDir = Join-Path $tempRoot 'extract'
         Expand-WinpackArchive -ZipPath $zipPath -Destination $extractDir
 
-        if (-not (Test-Path -LiteralPath $InstallDir)) {
-            $null = New-Item -ItemType Directory -Path $InstallDir -Force
-        }
-        try {
-            Copy-Item -LiteralPath (Join-Path $extractDir 'winpack.exe') -Destination (Join-Path $InstallDir 'winpack.exe') -Force
-        } catch {
-            $running = @(Get-Process -Name winpack -ErrorAction SilentlyContinue)
-            if ($running.Count -gt 0) {
-                throw 'winpack.exe is in use; close winpack and run the installer again'
-            }
-            throw "failed to install winpack.exe into '$InstallDir': $($_.Exception.Message)"
-        }
-        foreach ($file in @('LICENSE', 'README.md')) {
-            $source = Join-Path $extractDir $file
-            if (Test-Path -LiteralPath $source -PathType Leaf) {
-                Copy-Item -LiteralPath $source -Destination (Join-Path $InstallDir $file) -Force
-            }
-        }
+        Copy-WinpackInstallFiles -ExtractDir $extractDir -InstallDir $safeInstallDir
 
         $pathChanged = $false
         if (-not $NoPath) {
             $currentPath = [Environment]::GetEnvironmentVariable('Path', 'User')
-            $updatedPath = Add-WinpackPathEntry -PathValue $currentPath -Entry $InstallDir
+            $updatedPath = Add-WinpackPathEntry -PathValue $currentPath -Entry $safeInstallDir
             if ($updatedPath -cne $currentPath) {
-                [Environment]::SetEnvironmentVariable('Path', $updatedPath, 'User')
+                Set-WinpackUserPath -PathValue $updatedPath
                 $pathChanged = $true
             }
         }
 
-        Write-Host "Installed winpack $BareVersion to $InstallDir"
+        Write-Host "Installed winpack $BareVersion to $safeInstallDir"
         if ($pathChanged) {
-            Write-Host 'Added the install directory to your user PATH. Open a new terminal to use winpack.'
+            Write-Host 'Added the install directory to your user PATH. Restart any open terminals (or open a new one) to use winpack.'
+        } elseif ($NoPath) {
+            Write-Host "PATH was not modified. Run '$safeInstallDir\winpack.exe' directly."
         } else {
-            Write-Host 'Run winpack from a new terminal.'
+            Write-Host 'The install directory is already on your user PATH. Restart any open terminals (or open a new one) to use winpack.'
         }
     } finally {
         if (Test-Path -LiteralPath $tempRoot) {
@@ -363,8 +457,8 @@ function Invoke-WinpackInstall {
     }
 }
 
-function Assert-WinpackRemovalTarget {
-    param([string] $InstallDir)
+function Resolve-WinpackTargetDirectory {
+    param([string] $InstallDir, [string] $Action)
 
     if ([string]::IsNullOrWhiteSpace($InstallDir)) {
         throw 'install directory is required'
@@ -372,22 +466,50 @@ function Assert-WinpackRemovalTarget {
     $full = [System.IO.Path]::GetFullPath($InstallDir).TrimEnd([System.IO.Path]::DirectorySeparatorChar, [System.IO.Path]::AltDirectorySeparatorChar)
     $root = [System.IO.Path]::GetPathRoot($full).TrimEnd([System.IO.Path]::DirectorySeparatorChar, [System.IO.Path]::AltDirectorySeparatorChar)
     if ($full -eq $root) {
-        throw "refusing to remove drive root '$full'"
+        throw "refusing to $Action drive root '$full'"
     }
     $leaf = [System.IO.Path]::GetFileName($full)
     if (-not [string]::Equals($leaf, 'winpack', [System.StringComparison]::OrdinalIgnoreCase)) {
-        throw "refusing to remove '$full': install directory must end with 'winpack'"
+        throw "refusing to $Action '$full': install directory must end with 'winpack'"
     }
     return $full
+}
+
+function Assert-WinpackInstallTarget {
+    param([string] $InstallDir)
+
+    return Resolve-WinpackTargetDirectory -InstallDir $InstallDir -Action 'install into'
+}
+
+function Assert-WinpackRemovalTarget {
+    param([string] $InstallDir)
+
+    return Resolve-WinpackTargetDirectory -InstallDir $InstallDir -Action 'remove'
 }
 
 function Invoke-WinpackUninstall {
     param([string] $InstallDir, [bool] $NoPath)
 
     $safeDir = Assert-WinpackRemovalTarget -InstallDir $InstallDir
-    if (Test-Path -LiteralPath $safeDir) {
+    if (Test-Path -LiteralPath $safeDir -PathType Leaf) {
+        throw "refusing to remove '$safeDir': path is a file"
+    }
+    if (Test-Path -LiteralPath $safeDir -PathType Container) {
+        $entries = @(Get-ChildItem -LiteralPath $safeDir -Force -ErrorAction Stop)
+        if ($entries.Count -gt 0) {
+            $hasWinpackFile = $false
+            foreach ($name in @('winpack.exe', 'LICENSE', 'README.md')) {
+                if (Test-Path -LiteralPath (Join-Path $safeDir $name) -PathType Leaf) {
+                    $hasWinpackFile = $true
+                    break
+                }
+            }
+            if (-not $hasWinpackFile) {
+                throw "refusing to remove '$safeDir': directory does not look like a winpack installation"
+            }
+        }
         try {
-            Remove-Item -LiteralPath $safeDir -Recurse -Force
+            Remove-Item -LiteralPath $safeDir -Recurse -Force -ErrorAction Stop
         } catch {
             $running = @(Get-Process -Name winpack -ErrorAction SilentlyContinue)
             if ($running.Count -gt 0) {
@@ -404,8 +526,8 @@ function Invoke-WinpackUninstall {
         $currentPath = [Environment]::GetEnvironmentVariable('Path', 'User')
         $updatedPath = Remove-WinpackPathEntry -PathValue $currentPath -Entry $safeDir
         if ($updatedPath -cne $currentPath) {
-            [Environment]::SetEnvironmentVariable('Path', $updatedPath, 'User')
-            Write-Host 'Removed the install directory from your user PATH.'
+            Set-WinpackUserPath -PathValue $updatedPath
+            Write-Host 'Removed the install directory from your user PATH. Restart any open terminals to apply the change.'
         }
     }
 }
@@ -440,6 +562,7 @@ function Invoke-WinpackScript {
         return
     }
 
+    $resolvedDir = Assert-WinpackInstallTarget -InstallDir $resolvedDir
     if ([string]::IsNullOrWhiteSpace($Version)) {
         $normalized = Get-WinpackLatestVersion
     } else {

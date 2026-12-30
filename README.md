@@ -53,7 +53,8 @@ The installer:
   `%LOCALAPPDATA%\Programs\winpack`
 - Adds that directory to your **user** `PATH` if it is not already there
 
-Open a new terminal afterwards and check the install:
+Restart any open terminals (or open a new one) so they pick up the updated
+`PATH`, then check the install:
 
 ```powershell
 winpack --version
@@ -65,7 +66,7 @@ Useful options:
 # Install a specific release instead of the latest one
 powershell -NoProfile -ExecutionPolicy Bypass -File $installer -Version v0.1.0
 
-# Install to a custom directory (must end with "winpack" to be uninstallable)
+# Install to a custom directory (the directory name must be "winpack")
 powershell -NoProfile -ExecutionPolicy Bypass -File $installer -InstallDir 'D:\Tools\winpack'
 
 # Skip the PATH update
@@ -74,7 +75,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File $installer -NoPath
 # Update: close winpack, then rerun the same installer command
 powershell -NoProfile -ExecutionPolicy Bypass -File $installer
 
-# Uninstall: removes the install directory and matching user PATH entry
+# Uninstall: removes the "winpack" install directory and matching user PATH entry
 powershell -NoProfile -ExecutionPolicy Bypass -File $installer -Uninstall
 ```
 
@@ -211,6 +212,9 @@ administrator rights up front.
   `elevation cancelled`; rerun it when ready. Do not start winpack as
   administrator: only Chocolatey writes are elevated, and Scoop must not run
   elevated.
+- **`winpack` is not recognized after installing** — restart your terminal (and
+  any already-open Windows Terminal windows) so it inherits the updated user
+  `PATH`, or run `%LOCALAPPDATA%\Programs\winpack\winpack.exe` directly.
 - **Installer says `winpack.exe` is in use** — close every winpack window, then
   run the installer again.
 - **Terminal rendering looks cramped** — the layout adapts from tiny to large
