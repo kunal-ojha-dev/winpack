@@ -956,3 +956,42 @@ func TestAllWriteArgsAreNonInteractive(t *testing.T) {
 - [x] **Step 1: Document** `ctrl+q` confirmation, ignored `ctrl+c`, `q` behavior, boot/exit clear, lifecycle drain, dimmed opaque modals, upgrade-all confirmation/cancellation, streaming search, and no-match behavior.
 - [x] **Step 2: Run** all gates: `gofmt -l .`, `go vet ./...`, `golangci-lint run`, `go test ./... -count=1` - PASS.
 - [x] **Step 3: Update** the work report and commit `docs: document quit confirmation and tracked shutdown`.
+
+### Task 40: Parse optional winget table columns for the Store feed
+
+**Files:**
+- Modify: `internal/pkgmgr/winget/table.go`, `internal/pkgmgr/winget/winget.go`, `internal/pkgmgr/winget/table_test.go`
+- Modify: `internal/pkgmgr/store/store_test.go`
+- Create: `internal/pkgmgr/winget/testdata/search_msstore.txt`
+
+**Interfaces:** `parseTable` takes required (`Name`, `Id`, `Version`) and optional (`Available`, `Source`) columns; missing optional columns yield empty fields, missing required columns still error, and table errors are prefixed with the actual manager name (`store: table header not found`).
+
+- [x] **Step 1: Write failing tests** for captured msstore search output without `Available`/`Source`, Store list/search/upgrade fixtures with the msstore shape, required-column failure, and manager-name error prefixing.
+- [x] **Step 2: Run** `go test ./internal/pkgmgr/winget ./internal/pkgmgr/store -count=1` - FAIL.
+- [x] **Step 3: Implement** required/optional column parsing, update winget read call sites, and wrap parse errors with the manager name.
+- [x] **Step 4: Run** `go test ./internal/pkgmgr/winget ./internal/pkgmgr/store -count=1` - PASS.
+- [x] **Step 5: Commit** `fix(winget): tolerate missing optional table columns`.
+
+### Task 41: Make Search and filter inputs re-activatable
+
+**Files:**
+- Modify: `internal/ui/app.go`, `internal/ui/filter.go`, `internal/ui/workspace.go`
+- Create: `internal/ui/input_edit_test.go`
+
+**Interfaces:** Search results `enter` blurs the table and focuses the query at the end without starting another search; `/` reopens a committed filter prefilled on every tab; `enter` reopens it on Installed/Updates; filter editing owns focus exclusively and returns it to the table on commit/cancel; footer and filter summary advertise the edit action.
+
+- [x] **Step 1: Write failing tests** for Search table `enter`, `/` and `enter` filter reopening (prefilled, cursor at end, focus exclusivity, escape restore), no-filter `enter` no-op, and visible edit hints.
+- [x] **Step 2: Run** `go test ./internal/ui -run 'TestSearchTableEnterReopensQueryEditing|TestFilterReopensWithSlashAndEnter|TestEnterWithoutCommittedFilterIsNotFilterEdit|TestFooterAndFilterSummaryAdvertiseEditing' -count=1` - FAIL.
+- [x] **Step 3: Implement** focus/cursor transitions, table `enter` filter reopening, `/ edit` summary hint, and footer edit hints.
+- [x] **Step 4: Run** `go test ./... -count=1` - PASS.
+- [x] **Step 5: Commit** `fix(ui): reopen search and filter editing from the table`.
+
+### Task 42: Docs and work report for optional columns and input editing
+
+**Files:**
+- Modify: `README.md`, `docs/ui.md`, `docs/architecture.md`, `plan.md`
+- Create: `work-reports/2026-12-30.md`
+
+- [x] **Step 1: Document** optional winget columns and Store table errors, plus Search/filter reactivation and edit hints.
+- [x] **Step 2: Run** all gates: `gofmt -l .`, `go vet ./...`, `golangci-lint run`, `go test ./... -count=1` - PASS.
+- [x] **Step 3: Update** the work report and commit `docs: document input editing and optional winget columns`.

@@ -115,7 +115,12 @@ write can still change system state.
 
 Winget-backed managers serialize all `winget.exe` invocations and retry read
 commands twice on winget's transient internal error (`0x8A150001`); writes are
-never retried. Persistent failures surface as readable manager errors.
+never retried. Persistent failures surface as readable manager errors. Their
+table parser requires `Name`, `Id`, and `Version`, while `Available` and
+`Source` are optional because `winget search --source msstore` and some Store
+list/upgrade output omit them; missing optional columns parse as empty fields
+rather than failing. Header errors are manager-neutral and prefixed with the
+actual manager name (for example `store: table header not found`).
 
 `U` validates the request (managers exist, no operation is running, and at
 least one manager supports bulk upgrade) and opens an upgrade-all confirmation

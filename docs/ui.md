@@ -65,16 +65,26 @@ ordered by priority and dropped from the right when the terminal is too narrow.
 They reflect the active mode: cancelling exit, exit confirmation, upgrade-all
 confirmation, operation confirmation, summary, help, filter editing, running
 operation and queue, focused search, Updates tab, Search tab, or the default
-Installed tab.
+Installed tab. Search results advertise `enter edit query`; a committed filter
+adds `enter edit filter` on Installed and Updates.
 
 The one-line command strip renders the search input for the Search tab, the
-filter input while editing, or the committed `filter: <query>` summary. The
-search field is focused when entering Search; its placeholder is `type a
+filter input while editing, or the committed `filter: <query>  / edit` summary.
+The search field is focused when entering Search; its placeholder is `type a
 query, then press enter`. Search command strip inputs are sized from the
 terminal width on resize and before every input update so they stay usable in
 compact layouts. Each manager's results stream in as a `SearchManagerMsg` with
 its own 30-second timeout and per-manager pending state; a new query cancels
 stale searches.
+
+Input focus is exclusive: search editing, filter editing, and table navigation
+never hold focus at the same time. On Search, `enter` in the focused query runs
+the search and focuses the results; `enter` on the results blurs the table and
+returns to the query with the cursor at the end. `/` opens the filter input
+prefilled with the committed query and cursor at the end; `enter` commits,
+`esc` restores the committed query, and both return focus to the table. On
+Installed and Updates, `enter` reopens a committed filter, and `esc` back in the
+table still cancels the active operation or load.
 
 ## Notices and errors
 

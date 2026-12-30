@@ -86,8 +86,8 @@ palette, component map, and notice behavior.
 |-----|--------|
 | `up` / `k`, `down` / `j` | Move selection |
 | `tab` | Switch Installed / Search / Updates |
-| `enter` | In Search: edit query or return focus to the table; in filter: apply |
-| `/` | Open the filter input (case-insensitive subsequence over name, ID, source) |
+| `enter` | In Search: run the focused query or return focus to results; on Installed/Updates: reopen a committed filter; in filter: apply |
+| `/` | Open or reopen the filter input prefilled (case-insensitive subsequence over name, ID, source) |
 | `s` | Cycle sort column: name → version → source |
 | `i` | Install the selected package |
 | `x` | Uninstall the selected package |
@@ -99,6 +99,13 @@ palette, component map, and notice behavior.
 | `y` / `enter` | Confirm the pending operation, upgrade-all, or exit |
 | `n` | Dismiss a confirmation overlay (same as `esc`) |
 | `ctrl+q` | Quit (always asks for confirmation) |
+
+A committed filter shows `filter: <query>` with a `/ edit` hint. Press `/` on
+any tab to reopen it prefilled with the cursor at the end, or press `enter` on
+Installed or Updates. On Search, `enter` while results have focus returns to
+the query field with the cursor at the end; pressing `enter` in that field runs
+the search and returns focus to the results. The footer advertises the active
+edit action (`enter edit query` or `enter edit filter`).
 
 `ctrl+c` is ignored everywhere, including inputs and modals, and plain `q` no
 longer quits (`q` still closes help and summary). The exit confirmation warns
