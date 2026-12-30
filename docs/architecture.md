@@ -210,6 +210,10 @@ helper may keep running after temporary-file cleanup.
 | Parallel loads | Partial results, deduplication, and shortened injected timeouts |
 
 Default `go test ./...` is offline. CI runs `gofmt -l .`, `go vet ./...`,
-`golangci-lint run`, and `go test -race ./...` on `windows-latest`; pushing a
-`v*` tag triggers GoReleaser to build `windows/amd64` and `windows/arm64` zip
-archives with checksums and a conventional-commit changelog.
+`golangci-lint run`, `go test -race ./...`, and `scripts/install.tests.ps1` on
+`windows-latest`; pushing a `v*` tag triggers GoReleaser to build
+`windows/amd64` and `windows/arm64` zip archives and raw `.exe` assets, upload
+`scripts/install.ps1` as `install.ps1`, and publish `checksums.txt` plus a
+conventional-commit changelog. The per-user installer verifies the archive
+checksum before installing under `%LOCALAPPDATA%\Programs\winpack` and updating
+the user PATH.
