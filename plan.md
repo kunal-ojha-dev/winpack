@@ -995,3 +995,18 @@ func TestAllWriteArgsAreNonInteractive(t *testing.T) {
 - [x] **Step 1: Document** optional winget columns and Store table errors, plus Search/filter reactivation and edit hints.
 - [x] **Step 2: Run** all gates: `gofmt -l .`, `go vet ./...`, `golangci-lint run`, `go test ./... -count=1` - PASS.
 - [x] **Step 3: Update** the work report and commit `docs: document input editing and optional winget columns`.
+
+### Task 43: Treat Scoop's table-less empty list/status output as empty success
+
+**Files:**
+- Modify: `internal/pkgmgr/scoop/parse.go`, `internal/pkgmgr/scoop/parse_test.go`, `internal/pkgmgr/scoop/scoop.go`
+- Create: `internal/pkgmgr/scoop/testdata/list_empty.txt`, `internal/pkgmgr/scoop/testdata/status_empty.txt`
+- Modify: `docs/ui.md`, `docs/architecture.md`, `plan.md`, `work-reports/2026-12-30.md`
+
+**Interfaces:** `parseList` treats Scoop's `There aren't any apps installed.` warning as an empty successful Installed result; `parseStatus` treats table-less up-to-date, out-of-date, bucket-warning, and `Everything is ok!` output as an empty successful Updates result. `Installed`/`Updates` accept those recognized warnings even when the command exits non-zero, while cancellation, unknown output, and unrelated failures still error.
+
+- [x] **Step 1: Write failing tests** for captured `scoop list` and `scoop status` empty outputs, styled up-to-date output, shim exit 0, direct non-zero exit, cancellation, and unrecognized failures.
+- [x] **Step 2: Run** `go test ./internal/pkgmgr/scoop -count=1` - FAIL.
+- [x] **Step 3: Implement** scoped empty-output detection in the Scoop parsers and manager read paths.
+- [x] **Step 4: Run** `gofmt -l .`, `go vet ./...`, `golangci-lint run`, `go test ./... -count=1`, `go test -race ./... -count=1` - PASS.
+- [x] **Step 5: Commit** `fix(scoop): treat empty list and status warnings as empty results`.

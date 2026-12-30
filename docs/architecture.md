@@ -122,6 +122,13 @@ list/upgrade output omit them; missing optional columns parse as empty fields
 rather than failing. Header errors are manager-neutral and prefixed with the
 actual manager name (for example `store: table header not found`).
 
+Scoop omits its table entirely when there are no installed apps (`scoop list`
+prints `WARN  There aren't any apps installed.`) or no updates (`scoop status`
+prints up-to-date or bucket-warning lines). The Scoop parsers recognize those
+specific table-less messages as empty successful results, even when the
+underlying PowerShell exits non-zero through a shim; unknown output, unrelated
+failures, and cancellation still error.
+
 `U` validates the request (managers exist, no operation is running, and at
 least one manager supports bulk upgrade) and opens an upgrade-all confirmation
 listing managers in order. Accepting starts a bulk upgrade; each manager

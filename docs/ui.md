@@ -105,8 +105,10 @@ legacy multi-line `error:` format is gone.
 - Successful empty results are not errors. Empty Search shows
   `No matches for "<query>". Edit the query and press enter.` and empty Updates
   shows `No updates found. Press r to check again.` without a notice strip.
-  Managers treat CLI "no matches" output as an empty success; cancellation and
-  unrelated failures still produce errors.
+  Managers treat CLI "no matches" output as an empty success, and Scoop's
+  table-less "no apps installed" / "nothing to update" status messages as empty
+  Installed and Updates loads; cancellation and unrelated failures still
+  produce errors.
 - Partial load failures keep the previous rows from managers that failed and
   merge fresh rows from managers that succeeded. Only an all-success empty load
   clears the table; unattributed errors conservatively keep previous rows.
