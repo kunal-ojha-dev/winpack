@@ -137,6 +137,8 @@ func (m Model) startFilter() (tea.Model, tea.Cmd) {
 	m.filterEditing = true
 	m.filterInput.SetValue(m.filterQuery)
 	m.filterInput.CursorEnd()
+	m.search.Blur()
+	m.table.Blur()
 
 	return m, m.filterInput.Focus()
 }

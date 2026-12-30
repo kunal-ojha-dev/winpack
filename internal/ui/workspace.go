@@ -532,7 +532,8 @@ func (m Model) commandStrip(width int) string {
 func (m Model) filterSummary() string {
 	prompt := lipgloss.NewStyle().Foreground(mocha.Mauve).Bold(true).Render("filter:")
 	value := lipgloss.NewStyle().Foreground(mocha.Text).Render(m.filterQuery)
-	return prompt + " " + value
+	hint := lipgloss.NewStyle().Foreground(mocha.Subtext0).Render("  / edit")
+	return prompt + " " + value + hint
 }
 
 type hint struct {
@@ -579,36 +580,47 @@ func (m Model) footerHints() []hint {
 			{key: "ctrl+q", desc: "quit"},
 		}
 	case m.tab == TabUpdates:
-		return []hint{
-			{key: "U", desc: "upgrade all"},
-			{key: "x", desc: "uninstall"},
-			{key: "u", desc: "upgrade"},
-			{key: "r", desc: "refresh"},
-			{key: "/", desc: "filter"},
-			{key: "s", desc: "sort"},
-			{key: "?", desc: "help"},
-			{key: "ctrl+q", desc: "quit"},
+		hints := []hint{{key: "U", desc: "upgrade all"}}
+		if m.filterQuery != "" {
+			hints = append(hints, hint{key: "enter", desc: "edit filter"})
 		}
+		return append(hints,
+			hint{key: "x", desc: "uninstall"},
+			hint{key: "u", desc: "upgrade"},
+			hint{key: "r", desc: "refresh"},
+			hint{key: "/", desc: "filter"},
+			hint{key: "s", desc: "sort"},
+			hint{key: "?", desc: "help"},
+			hint{key: "ctrl+q", desc: "quit"},
+		)
 	case m.tab == TabSearch:
+		filterDesc := "filter"
+		if m.filterQuery != "" {
+			filterDesc = "edit filter"
+		}
 		return []hint{
-			{key: "enter", desc: "search"},
+			{key: "enter", desc: "edit query"},
 			{key: "i", desc: "install"},
-			{key: "/", desc: "filter"},
+			{key: "/", desc: filterDesc},
 			{key: "s", desc: "sort"},
 			{key: "?", desc: "help"},
 			{key: "ctrl+q", desc: "quit"},
 		}
 	default:
-		return []hint{
-			{key: "/", desc: "filter"},
-			{key: "s", desc: "sort"},
-			{key: "i", desc: "install"},
-			{key: "x", desc: "uninstall"},
-			{key: "u", desc: "upgrade"},
-			{key: "U", desc: "upgrade all"},
-			{key: "?", desc: "help"},
-			{key: "ctrl+q", desc: "quit"},
+		hints := make([]hint, 0, 9)
+		if m.filterQuery != "" {
+			hints = append(hints, hint{key: "enter", desc: "edit filter"})
 		}
+		return append(hints,
+			hint{key: "/", desc: "filter"},
+			hint{key: "s", desc: "sort"},
+			hint{key: "i", desc: "install"},
+			hint{key: "x", desc: "uninstall"},
+			hint{key: "u", desc: "upgrade"},
+			hint{key: "U", desc: "upgrade all"},
+			hint{key: "?", desc: "help"},
+			hint{key: "ctrl+q", desc: "quit"},
+		)
 	}
 }
 

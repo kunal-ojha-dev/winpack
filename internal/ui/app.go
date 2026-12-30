@@ -364,11 +364,15 @@ func (m Model) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 			m.filterEditing = false
 			m.filterQuery = strings.TrimSpace(m.filterInput.Value())
 			m.filterInput.Blur()
+			m.search.Blur()
+			m.table.Focus()
 			m.refreshTable()
 			return m, nil
 		case "esc":
 			m.filterEditing = false
 			m.filterInput.Blur()
+			m.search.Blur()
+			m.table.Focus()
 			m.filterInput.SetValue(m.filterQuery)
 			m.refreshTable()
 			return m, nil
@@ -431,6 +435,8 @@ func (m Model) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 			}
 			switch msg.String() {
 			case "enter":
+				m.table.Blur()
+				m.search.CursorEnd()
 				return m, m.search.Focus()
 			case "U":
 				return m.startBulkUpgrade()
@@ -472,6 +478,11 @@ func (m Model) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		return m.cycleSort()
 	case "i", "x", "u":
 		return m.handleOpKey(msg.String())
+	}
+
+	// Enter on Installed/Updates reopens a committed filter for editing.
+	if msg.String() == "enter" && m.filterQuery != "" {
+		return m.startFilter()
 	}
 
 	var cmd tea.Cmd
