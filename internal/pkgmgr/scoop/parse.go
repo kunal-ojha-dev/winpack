@@ -37,9 +37,10 @@ type tableSpec struct {
 	build   func(fields []string) (pkgmgr.Package, error)
 }
 
-// parseList parses `scoop list`.
+// parseList parses `scoop list`. With no installed apps Scoop omits the table
+// and warns instead, which is an empty result rather than a parse failure.
 func parseList(data []byte) ([]pkgmgr.Package, error) {
-	return parseTable(data, tableSpec{
+	pkgs, err := parseTable(data, tableSpec{
 		header:  listHeader,
 		columns: listColumns,
 		build: func(fields []string) (pkgmgr.Package, error) {
@@ -56,6 +57,16 @@ func parseList(data []byte) ([]pkgmgr.Package, error) {
 			}, nil
 		},
 	})
+	if err != nil && errors.Is(err, errTableHeaderNotFound) && isEmptyListOutput(data) {
+		return nil, nil
+	}
+	return pkgs, err
+}
+
+// isEmptyListOutput reports whether data is Scoop's warning that no apps are
+// installed.
+func isEmptyListOutput(data []byte) bool {
+	return containsPhrase(data, "there aren't any apps installed")
 }
 
 // parseSearch parses `scoop search <query>`. When no local bucket matches,
@@ -100,9 +111,10 @@ func isOtherBucketsOutput(data []byte) bool {
 	return false
 }
 
-// parseStatus parses `scoop status`.
+// parseStatus parses `scoop status`. When there is nothing to upgrade Scoop
+// prints status chatter without a table, which is an empty result.
 func parseStatus(data []byte) ([]pkgmgr.Package, error) {
-	return parseTable(data, tableSpec{
+	pkgs, err := parseTable(data, tableSpec{
 		header:  statusHeader,
 		columns: statusColumns,
 		build: func(fields []string) (pkgmgr.Package, error) {
@@ -121,6 +133,35 @@ func parseStatus(data []byte) ([]pkgmgr.Package, error) {
 			}, nil
 		},
 	})
+	if err != nil && errors.Is(err, errTableHeaderNotFound) && isEmptyStatusOutput(data) {
+		return nil, nil
+	}
+	return pkgs, err
+}
+
+// isEmptyStatusOutput reports whether data is one of the non-table summaries
+// Scoop prints when there is nothing to upgrade.
+func isEmptyStatusOutput(data []byte) bool {
+	return containsPhrase(data,
+		"everything is ok",
+		"scoop is up to date",
+		"scoop out of date",
+		"scoop bucket(s) out of date",
+	)
+}
+
+// containsPhrase reports whether any sanitized line of data contains one of
+// the phrases, case-insensitively.
+func containsPhrase(data []byte, phrases ...string) bool {
+	for _, raw := range strings.Split(string(data), "\n") {
+		line := strings.ToLower(runner.Sanitize(raw))
+		for _, phrase := range phrases {
+			if strings.Contains(line, phrase) {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // parseTable finds the header, ignores everything before it, and slices each

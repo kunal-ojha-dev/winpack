@@ -1,0 +1,1 @@
+WARN  There aren't any apps installed.

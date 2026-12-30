@@ -53,6 +53,9 @@ func (m *manager) Detect(ctx context.Context) (pkgmgr.Info, error) {
 func (m *manager) Installed(ctx context.Context) ([]pkgmgr.Package, error) {
 	_, data, err := m.output(ctx, "list")
 	if err != nil {
+		if ctx.Err() == nil && isEmptyListOutput(data) {
+			return nil, nil
+		}
 		return nil, err
 	}
 	return parseList(data)
@@ -82,6 +85,9 @@ func (m *manager) Search(ctx context.Context, query string) ([]pkgmgr.Package, e
 func (m *manager) Updates(ctx context.Context) ([]pkgmgr.Package, error) {
 	_, data, err := m.output(ctx, "status")
 	if err != nil {
+		if ctx.Err() == nil && isEmptyStatusOutput(data) {
+			return nil, nil
+		}
 		return nil, err
 	}
 	return parseStatus(data)
